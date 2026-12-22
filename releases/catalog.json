@@ -1,0 +1,18 @@
+[
+  {
+    "versionName": "1.2.0-beta.1",
+    "versionCode": 32,
+    "apkUrl": "https://github.com/vakdevelop/CamRecorder/releases/download/v1.2.0-beta.1/CamRecorder-1.2.0-beta.1.apk",
+    "sha256": "d43f03fee294c16ff76b8169dbaf7739d01f45d86d80d7d30969206291da36d6",
+    "ru": "Выбор тестового релиза в настройках. Перенос всех завершённых роликов с ГУ на USB с прогрессом и проверкой SHA-256.",
+    "en": "Test release picker and bulk transfer to USB with progress and SHA-256 verification."
+  },
+  {
+    "versionName": "1.1.0-beta.1",
+    "versionCode": 31,
+    "apkUrl": "https://github.com/vakdevelop/CamRecorder/releases/download/v1.1.0-beta.1/CamRecorder-1.1.0-beta.1.apk",
+    "sha256": "1ba558876946b69a4a0e378ef182b03b999a107bd6a225a3623c4afdc1fe9306",
+    "ru": "Верхний ряд — спереди и справа, нижний — сзади и слева. Подписи камер на видео можно отключить. Дата и время уменьшены вдвое.",
+    "en": "Front and right on top, rear and left below. Optional camera labels in recordings. Half-size date and time."
+  }
+]

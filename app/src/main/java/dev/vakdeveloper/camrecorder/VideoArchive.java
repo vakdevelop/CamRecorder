@@ -231,6 +231,32 @@ final class VideoArchive {
         if (!hasJob) progress.show(moved == 0 ? "USB подключён" : "На USB перенесено · " + moved);
     }
 
+    interface BatchProgress { void update(int done,int total,long bytes,long expected); }
+    private BatchProgress batch;
+    private long processed,expected;
+    private int done,total;
+
+    int moveAll(File samples,BatchProgress listener) throws IOException {
+        if (usb==null || !usb.mounted()) throw new IOException("Подключите флешку");
+        List<File> files=new ArrayList<>();
+        for (File dir:Arrays.asList(internal,samples))
+            if (dir.exists()) files.addAll(clips(list(dir)));
+        total=files.size();
+        processed=expected=done=0;
+        for (File file:files) expected+=2L*file.length();
+        batch=listener;
+        try {
+            listener.update(0,total,0,expected);
+            for (File file:files) {
+                if (!usb.mounted()) throw new IOException("Флешка отключена");
+                if (Files.isSymbolicLink(file.toPath()) || !move(file,Collections.emptyList()))
+                    throw new IOException("Ролик уже перенесён или недоступен в ГУ");
+                listener.update(++done,total,processed,expected);
+            }
+            return done;
+        } finally { batch=null; }
+    }
+
     void moveSelected(String name) throws IOException {
         if (usb==null || !usb.mounted()) throw new IOException("Подключите флешку");
         if (!FINISHED.matcher(name).matches()) throw new IOException("Некорректное имя ролика");
@@ -250,7 +276,8 @@ final class VideoArchive {
             makeRoom(source, usb, archived);
             copy(source, usb);
             synchronized (LOCAL_FILES) {
-                if (!usb.mounted() || usb.find(file.getName())==null)
+                ArchiveDirectory.Entry verified=usb.find(file.getName());
+                if (!usb.mounted() || verified==null || verified.size()!=file.length())
                     throw new IOException("Флешка отключена");
                 // A new incident may need both archives. Its request stays queued.
                 if (!file.delete()) throw new IOException("Копия проверена · не удалось удалить оригинал из ГУ");
@@ -367,13 +394,20 @@ final class VideoArchive {
         MessageDigest hash;
         try { hash = MessageDigest.getInstance("SHA-256"); }
         catch (NoSuchAlgorithmException impossible) { throw new AssertionError(impossible); }
+        long length=file.size(),received=0;
         try (InputStream in = file.read()) {
             int n;
             while ((n = in.read(buffer)) != -1) {
                 if (out != null) out.write(buffer, 0, n);
+                received+=n;
                 hash.update(buffer, 0, n);
+                if (batch!=null) {
+                    processed+=n;
+                    batch.update(done,total,processed,expected);
+                }
             }
         }
+        if(received!=length || file.size()!=length) throw new IOException("USB · копия не прошла проверку");
         return hash.digest();
     }
 
@@ -396,13 +430,14 @@ final class VideoArchive {
                 original = read(source, out);
                 out.getFD().sync();
             }
-            boolean document = temp.contentUri() != null;
-            if (temp.size() != size || (!document && !Arrays.equals(original, read(temp, null))))
+            if (temp.size() != size || source.size()!=size)
                 throw new IOException("USB · копия не прошла проверку");
             if (dir.find(name) != null) throw new IOException("USB · имя уже занято " + name);
             ArchiveDirectory.Entry completed = temp.rename(name);
             published = true;
-            if (completed.size() != size || (document && !Arrays.equals(original, read(completed, null))))
+            ArchiveDirectory.Entry saved=dir.find(name);
+            if (saved==null || completed.size()!=size || saved.size()!=size ||
+                    !Arrays.equals(original,read(saved,null)) || saved.size()!=size || source.size()!=size)
                 throw new IOException("USB · не удалось подтвердить перенос");
         } finally {
             if (!published) {

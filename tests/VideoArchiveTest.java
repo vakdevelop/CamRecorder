@@ -122,10 +122,45 @@ public final class VideoArchiveTest {
         }
     }
 
+    private static void batch(Path root) throws Exception {
+        File local=Files.createDirectory(root.resolve("batch")).toFile();
+        File samples=Files.createDirectory(root.resolve("batch-samples")).toFile();
+        File usb=Files.createDirectory(root.resolve("batch-usb")).toFile();
+        VideoArchive a=new VideoArchive(local,usb,7,NOW,s->{});
+        File one=clip(local,"20261214_070000"),two=clip(samples,"20261214_080000");
+        File partial=new File(local,"cam_20261214_070000_000"+ID+".partial.mp4");
+        Files.write(partial.toPath(),PAYLOAD);
+        long[] last={0,0};
+        int count=a.moveAll(samples,(done,total,bytes,size)->{
+            check(total==2 && bytes>=last[0] && bytes<=size,"batch progress");
+            last[0]=bytes;last[1]=done;
+        });
+        check(count==2 && last[0]==4L*PAYLOAD.length && last[1]==2,"batch count");
+        for(File f:new File[]{one,two})
+            check(!f.exists() && Arrays.equals(PAYLOAD,Files.readAllBytes(new File(usb,f.getName()).toPath())),"batch copy");
+        check(partial.exists(),"partial untouched");
+        File original=clip(local,"20261214_090000");
+        File target=new File(usb,original.getName());
+        try {
+            boolean[] mounted={true};
+            File drive=new File(usb.getPath()){
+                @Override public boolean isDirectory(){return mounted[0] && super.isDirectory();}
+            };
+            new VideoArchive(local,drive,7,NOW,s->{}).moveAll(samples,(d,t,b,s)->{if(b==s)mounted[0]=false;});
+            throw new AssertionError("missing destination");
+        } catch(IOException expected) {check(original.exists(),"unplug keeps source");}
+        Files.write(target.toPath(),new byte[PAYLOAD.length]);
+        try {
+            a.moveAll(samples,(d,t,b,s)->{});
+            throw new AssertionError("wrong hash");
+        } catch(IOException expected) {check(original.exists(),"bad hash keeps source");}
+    }
+
     public static void main(String[] args) throws Exception {
         new Random(24).nextBytes(PAYLOAD);
         Path root = Files.createTempDirectory("h9-test-");
         selectedTransfer(root);
+        batch(root);
         localRotation(root);
         usbRotation(root);
         File gu = Files.createDirectory(root.resolve("local")).toFile();

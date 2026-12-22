@@ -85,7 +85,7 @@ public final class AppUpdates extends Activity {
                     }
                     if(!manual && name.equals(p.getString("skippedVersion."+branch,""))) return;
                     new AlertDialog.Builder(a).setTitle("CamRecorder "+version(a)+" → "+name)
-                        .setMessage(notes).setPositiveButton(tr("Обновить","Update"),(d,i)->download(a,name,code,url,hash,beta))
+                        .setMessage(notes).setPositiveButton(tr("Обновить","Update"),(d,i)->download(a,name,code,url,hash,beta,false))
                         .setNegativeButton(tr("Позже","Later"),null)
                         .setNeutralButton(tr("Пропустить","Skip"),(d,i)->p.edit().putString("skippedVersion."+branch,name).apply()).show();
                 });
@@ -98,6 +98,55 @@ public final class AppUpdates extends Activity {
             finally {busy.set(false);}
         },"Update check").start();
     }
+    static void catalog(MainActivity a,Runnable refresh){
+        if(!busy.compareAndSet(false,true)){
+            toast(a,tr("Проверка уже идёт","Already checking"));
+            return;
+        }
+        toast(a,tr("Загрузка списка…","Loading releases…"));
+        new Thread(()->{
+            try {
+                ByteArrayOutputStream out=new ByteArrayOutputStream();
+                fetch("https://raw.githubusercontent.com/vakdevelop/CamRecorder/test/releases/catalog.json",out,512*1024);
+                org.json.JSONArray list=new org.json.JSONArray(out.toString("UTF-8"));
+                PackageInfo local=current(a);
+                String[] labels=new String[list.length()];
+                for(int i=0;i<labels.length;i++){
+                    JSONObject item=list.getJSONObject(i);
+                    String name=item.getString("versionName");
+                    if(!UpdatePolicy.selectable(0,item.getInt("versionCode"),name) ||
+                       !item.getString("apkUrl").equals(ROOT+"v"+name+"/CamRecorder-"+name+".apk") ||
+                       !item.getString("sha256").matches("[0-9a-fA-F]{64}")) throw new IOException("Invalid catalog");
+                    labels[i]=name+(item.optInt("versionCode")<local.getLongVersionCode()?tr(" · несовместима"," · incompatible"):"")+
+                        (name.equals(local.versionName)?tr(" · установлена"," · installed"):"");
+                }
+                a.runOnUiThread(()->{
+                    if(!alive(a)||!a.foreground)return;
+                    new AlertDialog.Builder(a).setTitle(tr("Тестовые релизы","Test releases"))
+                        .setItems(labels,(d,i)->{
+                            JSONObject item=list.optJSONObject(i);
+                            String name=item.optString("versionName");
+                            int code=item.optInt("versionCode");
+                            if(!UpdatePolicy.selectable(local.getLongVersionCode(),code,name)){
+                                toast(a,tr("Слишком старый номер сборки","Older build code"));
+                                return;
+                            }
+                            new AlertDialog.Builder(a).setTitle(labels[i])
+                                .setMessage(item.optString(UiLanguage.english()?"en":"ru")+"\n\n"+
+                                    tr("Перейти на тестовый канал и установить эту версию?","Switch to beta and install this version?"))
+                                .setNegativeButton(android.R.string.cancel,null)
+                                .setPositiveButton(tr("Установить","Install"),(dialog,which)->{
+                                    a.getSharedPreferences("recorder",MODE_PRIVATE).edit().putBoolean("beta",true).apply();
+                                    refresh.run();
+                                    download(a,name,code,item.optString("apkUrl"),item.optString("sha256"),true,true);
+                                }).show();
+                        }).setNegativeButton(android.R.string.cancel,null).show();
+                });
+            } catch(Exception e){error(a,e,true);}
+            finally {busy.set(false);}
+        },"Release catalog").start();
+    }
+
     private static void error(Activity a,Exception e,boolean visible){
         android.util.Log.w("CamUpdate","Update failed",e);
         if(visible) a.runOnUiThread(()->{if(alive(a)) toast(a,tr("Ошибка обновления · ","Update failed · ")+e.getMessage());});
@@ -107,7 +156,7 @@ public final class AppUpdates extends Activity {
         toast(a,tr("Остановите запись и дождитесь завершения операций с USB","Stop recording and wait for USB operations to finish"));
         return false;
     }
-    private static void download(MainActivity a,String name,int code,String url,String hash,boolean beta){
+    private static void download(MainActivity a,String name,int code,String url,String hash,boolean beta,boolean selected){
         if(!idle(a)) return;
         if(!a.getPackageManager().canRequestPackageInstalls()){
             try {
@@ -131,7 +180,8 @@ public final class AppUpdates extends Activity {
                     throw new IOException("SHA-256");
                 PackageInfo old=current(a),next=a.getPackageManager().getPackageArchiveInfo(apk.getPath(),PackageManager.GET_SIGNING_CERTIFICATES | PackageManager.GET_SIGNATURES);
                 if(next==null || !old.packageName.equals(next.packageName) || next.getLongVersionCode()!=code ||
-                   !UpdatePolicy.accepts(old.getLongVersionCode(),old.versionName,code,name,beta) || !name.equals(next.versionName) || next.signingInfo==null ||
+                   !(selected ? UpdatePolicy.selectable(old.getLongVersionCode(),code,name) :
+                     UpdatePolicy.accepts(old.getLongVersionCode(),old.versionName,code,name,beta)) || !name.equals(next.versionName) || next.signingInfo==null ||
                    !Arrays.equals(old.signingInfo.getApkContentsSigners(),next.signingInfo.getApkContentsSigners()))
                     throw new IOException("APK "+(next==null?"parse":next.packageName+" "+next.versionName+" cert="+(next.signingInfo!=null)));
                 PackageInstaller.SessionParams params=new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);

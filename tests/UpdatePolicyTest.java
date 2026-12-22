@@ -13,6 +13,9 @@ public class UpdatePolicyTest {
             accepts(32,stable,32,stable,true) ||
             accepts(32,stable,33,beta,false) ||
             accepts(32,beta,30,"1.0.1",false)) throw new AssertionError();
+        if (!UpdatePolicy.selectable(32,32,"1.1.0-beta.1") ||
+            UpdatePolicy.selectable(32,31,"1.1.0-beta.1") ||
+            UpdatePolicy.selectable(32,32,"1.1.0")) throw new AssertionError();
         System.out.println("UpdatePolicy OK");
     }
 }

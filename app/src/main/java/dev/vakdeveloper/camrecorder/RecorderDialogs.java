@@ -63,6 +63,10 @@ final class RecorderDialogs {
         checkNow.setText((UiLanguage.english()?"Check for updates":"Проверить обновления")+" · "+AppUpdates.version(a));
         checkNow.setOnClickListener(v -> AppUpdates.check(a,true));
         box.addView(checkNow);
+        Button versions=new Button(a);
+        versions.setText(en?"Choose a test release":"Выбрать тестовый релиз");
+        versions.setOnClickListener(v -> AppUpdates.catalog(a,refreshChannel));
+        box.addView(versions);
 
         boolean captureActive=a.captureActive();
         CheckBox auto=check(a,box,"Автозапись по зажиганию · GWM Adapter","gwmAuto",false);
@@ -173,6 +177,8 @@ final class RecorderDialogs {
             a.runOnUiThread(() -> {
                 if (a.isDestroyed() || a.isFinishing()) return;
                 AlertDialog.Builder dialog=new AlertDialog.Builder(a).setTitle(show("Архив")).setNegativeButton(show("Закрыть"),null);
+                dialog.setPositiveButton(UiLanguage.english()?"Move all from head unit to USB":"Переместить всё с ГУ на USB",
+                        (d,i)->moveAll(a));
                 if (files.isEmpty()) dialog.setMessage(show("Завершённых роликов пока нет."));
                 else dialog.setItems(labels,(d,i) -> {
                     SavedClip clip=files.get(i);
@@ -192,6 +198,39 @@ final class RecorderDialogs {
             });
         },"List clips").start();
     }
+    private static void moveAll(Activity a) {
+        ArchiveService.Batch job;
+        try { job=ArchiveService.transferAll(a); }
+        catch (RuntimeException e) {
+            Toast.makeText(a,show("Ошибка переноса · "+HardwareDiagnostics.error(e)),Toast.LENGTH_LONG).show();
+            return;
+        }
+        boolean en=UiLanguage.english();
+        LinearLayout box=new LinearLayout(a);
+        box.setOrientation(LinearLayout.VERTICAL);
+        int pad=(int)(24*a.getResources().getDisplayMetrics().density);
+        box.setPadding(pad,pad,pad,pad);
+        TextView text=new TextView(a);
+        ProgressBar bar=new ProgressBar(a,null,android.R.attr.progressBarStyleHorizontal);
+        bar.setMax(100);
+        box.addView(text);
+        box.addView(bar);
+        AlertDialog dialog=new AlertDialog.Builder(a).setTitle(show("Перенос на USB")).setView(box)
+                .setNegativeButton(en?"Hide":"Скрыть",null).show();
+        new Runnable(){
+            public void run(){
+                if (!dialog.isShowing() || a.isFinishing() || a.isDestroyed()) return;
+                String result=job.result;
+                bar.setIndeterminate(job.total==0 && result==null);
+                bar.setProgress(job.percent);
+                String count=(en?"Verified files: ":"Проверено файлов · ")+job.done+" / "+job.total;
+                text.setText(result==null?count+" · "+job.percent+"%":count+"\n"+show(result));
+                if(result==null) bar.postDelayed(this,150);
+                else dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setText(show("Закрыть"));
+            }
+        }.run();
+    }
+
     private static void selectExport(Activity a,SavedClip clip) {
         Intent create=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
             .setType("video/mp4").putExtra(Intent.EXTRA_TITLE,clip.name);

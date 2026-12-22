@@ -22,6 +22,26 @@ public final class ArchiveService extends Service {
     private static volatile boolean transferring;
     static boolean busy() { return transferring; }
 
+    static final class Batch implements VideoArchive.BatchProgress {
+        volatile int percent,done,total;
+        volatile String result;
+        public void update(int count,int files,long bytes,long expected) {
+            done=count;
+            total=files;
+            percent=count==files?100:(int)Math.min(99,100*bytes/Math.max(1,expected));
+        }
+    }
+    private static volatile Batch running;
+    static Batch transferAll(Context context) {
+        if (running!=null) return running;
+        Batch job=new Batch();
+        running=job;
+        try {
+            context.startForegroundService(new Intent(context,ArchiveService.class).putExtra("all",true));
+        } catch (RuntimeException e) { running=null; throw e; }
+        return job;
+    }
+
     static void transfer(Context context,String name,boolean sample) {
         context.startForegroundService(new Intent(context,ArchiveService.class)
                 .putExtra("moveClip",name).putExtra("sample",sample));
@@ -63,6 +83,9 @@ public final class ArchiveService extends Service {
                 NotificationManager.IMPORTANCE_LOW));
         transferring = true;
         String selected=intent==null?null:intent.getStringExtra("moveClip");
+        boolean all=intent!=null && intent.getBooleanExtra("all",false);
+        if (all && running==null) running=new Batch();
+        Batch job=all?running:null;
         boolean sample=selected!=null && intent.getBooleanExtra("sample",false);
         if (selected!=null) status="Перенос на USB";
         startForeground(ID, notice("Проверка архива"));
@@ -75,6 +98,12 @@ public final class ArchiveService extends Service {
                 store.recover();
                 ArchiveDirectory usb = destination(app);
                 UsbRecording.recover(app,usb);
+                if (job!=null) {
+                    int count=VideoArchive.forDestination(store.internal(),usb,VideoArchive.DEFAULT_DAYS,
+                            LocalDateTime.now(),s -> {}).moveAll(store.samples(),job);
+                    status=count==0?"Завершённых роликов пока нет.":"На USB перенесено · "+count+" · SHA-256 OK";
+                    return;
+                }
                 if (selected!=null) {
                     File local=sample?store.samples():store.internal();
                     VideoArchive.forDestination(local,usb,VideoArchive.DEFAULT_DAYS,LocalDateTime.now(),s -> {})
@@ -90,11 +119,15 @@ public final class ArchiveService extends Service {
                             manager.notify(ID, notice(message));
                         }).run();
             } catch (Exception e) {
-                status = (selected==null?"Перенос отложен · ":"Ошибка переноса · ") + HardwareDiagnostics.error(e);
+                status = (selected==null && !all?"Перенос отложен · ":"Ошибка переноса · ") + HardwareDiagnostics.error(e);
                 Log.w("CamRecorder", status, e);
             } finally {
                 prefs.edit().putString("lastArchive", status).apply();
                 String result=status;
+                if (job!=null) {
+                    job.result=result;
+                    running=null;
+                }
                 new Handler(Looper.getMainLooper()).post(() -> {
                     if (selected!=null) android.widget.Toast.makeText(app,UiLanguage.show(result),
                             android.widget.Toast.LENGTH_LONG).show();
