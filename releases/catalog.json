@@ -1,5 +1,13 @@
 [
   {
+    "versionName": "1.2.0-beta.9",
+    "versionCode": 32,
+    "apkUrl": "https://github.com/vakdevelop/CamRecorder/releases/download/v1.2.0-beta.9/CamRecorder-1.2.0-beta.9.apk",
+    "sha256": "418483316888d28be84186cddb0179d5327b8f3710af26d3de5176389c15f599",
+    "ru": "В диагностике и TXT-отчёте появился раздел «Экраны». Для каждого доступного экрана указаны разрешение, частота обновления и плотность в DPI. Отдельно показан размер области приложения.",
+    "en": "Diagnostics and TXT reports now show the resolution, refresh rate, and density of each available display, plus the app content size."
+  },
+  {
     "versionName": "1.2.0-beta.8",
     "versionCode": 32,
     "apkUrl": "https://github.com/vakdevelop/CamRecorder/releases/download/v1.2.0-beta.8/CamRecorder-1.2.0-beta.8.apk",

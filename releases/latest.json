@@ -1,10 +1,10 @@
 {
-  "versionName": "1.2.0-beta.8",
+  "versionName": "1.2.0-beta.9",
   "versionCode": 32,
-  "apkUrl": "https://github.com/vakdevelop/CamRecorder/releases/download/v1.2.0-beta.8/CamRecorder-1.2.0-beta.8.apk",
-  "sha256": "1e678763af124e306ea2fe91468183d4f1cd1fcf2b3af3b8faa764f13eb8fe35",
+  "apkUrl": "https://github.com/vakdevelop/CamRecorder/releases/download/v1.2.0-beta.9/CamRecorder-1.2.0-beta.9.apk",
+  "sha256": "418483316888d28be84186cddb0179d5327b8f3710af26d3de5176389c15f599",
   "changelog": {
-    "en": "Updated archive controls. Clear HU removes saved clips from the head unit after confirmation, including protected and test clips. USB files and active recording are preserved.",
-    "ru": "В архиве кнопки «ГУ → USB», «USB → ГУ» и «Очистить ГУ» расположены слева, «Закрыть» — справа. После подтверждения очистка удаляет сохранённые ролики с ГУ, включая защищённые и пробные. Текущая запись и файлы на USB сохраняются."
+    "en": "Diagnostics and TXT reports now show the resolution, refresh rate, and density of each available display, plus the app content size.",
+    "ru": "В диагностике и TXT-отчёте появился раздел «Экраны». Для каждого доступного экрана указаны разрешение, частота обновления и плотность в DPI. Отдельно показан размер области приложения."
   }
 }
