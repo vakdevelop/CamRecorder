@@ -1,10 +1,10 @@
 {
-  "versionName": "1.3.0-beta.2",
+  "versionName": "1.3.0-beta.3",
   "versionCode": 33,
-  "apkUrl": "https://github.com/vakdevelop/CamRecorder/releases/download/v1.3.0-beta.2/CamRecorder-1.3.0-beta.2.apk",
-  "sha256": "ebe479379ef66a12cfeb6d20a47453349afcf5ad886a68ee5b421d64d67e422c",
+  "apkUrl": "https://github.com/vakdevelop/CamRecorder/releases/download/v1.3.0-beta.3/CamRecorder-1.3.0-beta.3.apk",
+  "sha256": "eb41e2a53a3e807bc38f41b093192064382a6c55dbcdc5c586470dcd6f425500",
   "changelog": {
-    "en": "Vehicle speed appears at the bottom center of the video. It is on by default and can be turned off independently of GPS and the timestamp. Speed comes only from GWM Adapter. A dash appears after two seconds without a fresh reading. Diagnostics now include vehicle speed.",
-    "ru": "Скорость автомобиля отображается внизу по центру видео. Подпись включена по умолчанию и отключается отдельно от GPS и времени. Единственный источник скорости — GWM Adapter. Через две секунды без свежих данных появляется прочерк. В диагностике добавлен раздел «Скорость автомобиля»."
+    "en": "Updated fisheye correction for the four H9 cameras. Toggle it during recording and tap Apply. Diagnostics show whether correction is active for the current stream. Correction narrows the field of view.",
+    "ru": "Обновлена коррекция «рыбьего глаза» для четырёх камер H9. Теперь её можно включать и выключать во время записи кнопкой «Применить». В диагностике видно, применяется ли коррекция к текущему видео. При включённой коррекции угол обзора уменьшается."
   }
 }
