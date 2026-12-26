@@ -45,7 +45,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
     };
     private int dp(int v) { return Math.round(v*getResources().getDisplayMetrics().density); }
     private TextView label(String s,int size,int color) {
-        TextView v=new TextView(this); v.setText(show(s)); v.setTextSize(size); v.setTextColor(color);
+        TextView v=new TextView(this); v.setText(show(s)); RecorderStyle.text(v,size); v.setTextColor(color);
         v.setGravity(Gravity.CENTER_VERTICAL); return v;
     }
     private void tint(Button b,int color) {
@@ -53,7 +53,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         b.setBackground(bg); b.setTextColor(color==PANEL?TEXT:BG);
     }
     private Button button(String title,View.OnClickListener click) {
-        Button b=new Button(this); b.setAllCaps(false); b.setText(show(title)); b.setTextSize(16);
+        Button b=new Button(this); RecorderStyle.action(b); b.setText(show(title));
         b.setMinHeight(dp(52)); b.setMinimumHeight(dp(52)); b.setMinWidth(0); b.setMinimumWidth(0);
         b.setPadding(dp(14),dp(5),dp(14),dp(5)); tint(b,PANEL); b.setOnClickListener(click);
         return b;
@@ -75,7 +75,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         LinearLayout root=new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(BG); root.setPadding(dp(12),dp(6),dp(12),dp(8));
         LinearLayout top=new LinearLayout(this); top.setGravity(Gravity.CENTER_VERTICAL);
-        status=label("Подключение…",16,DIM);
+        status=label("Подключение…",RecorderStyle.BODY,DIM);
         status.setMaxLines(2);
         source=button("Камера",v -> choose());
         top.addView(source,flex(-2,-2,0)); top.addView(status,flex(0,-2,1));
@@ -83,10 +83,10 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         FrameLayout monitor=new FrameLayout(this); monitor.setBackgroundColor(0xff050a0e);
         view=new SurfaceView(this); view.getHolder().addCallback(this);
         monitor.addView(view,new FrameLayout.LayoutParams(-1,-1));
-        hint=label("",18,DIM); hint.setGravity(Gravity.CENTER); hint.setPadding(dp(18),0,dp(18),0);
+        hint=label("",RecorderStyle.BODY,DIM); hint.setGravity(Gravity.CENTER); hint.setPadding(dp(18),0,dp(18),0);
         hint.setBackgroundColor(0xff0b1318); monitor.addView(hint,new FrameLayout.LayoutParams(-1,-1));
         root.addView(monitor,flex(-1,0,1));
-        archiveStatus=label("",15,DIM);
+        archiveStatus=label("",RecorderStyle.BODY,DIM);
         archiveStatus.setMaxLines(2);
         archiveStatus.setPadding(dp(6),0,dp(6),0);
         root.addView(archiveStatus);
@@ -107,7 +107,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         if (probe()) {
             if (state==null) ui.post(() -> { if (!isFinishing() && !isDestroyed() && diagnosticDialog==null) diagnostics(); });
         } else if (!UiLanguage.selected(this)) {
-            new AlertDialog.Builder(this).setTitle(show("Язык приложения · App language"))
+            new RecorderDialogBuilder(this).setTitle(show("Язык приложения · App language"))
                 .setItems(new String[]{"Русский","English"},(dialog,item) -> changeLanguage(item == 1))
                 .setCancelable(false).show();
         } else if (!allowed() && (state==null || state.getBoolean("languageChanged"))) {
@@ -119,11 +119,11 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
     }
 
     boolean foreground;
-    @Override protected void onPause(){ foreground=false; super.onPause(); }
+    @Override protected void onPause(){ foreground=false; AppUpdates.paused(this); super.onPause(); }
     @Override protected void onResume() {
         foreground=true;
         super.onResume();
-        if (!probe() && UiLanguage.selected(this) && allowed()) AppUpdates.check(this,false);
+        AppUpdates.resumed(this);
     }
 
     private boolean languageChanged;
@@ -184,7 +184,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         if (options.isEmpty()) { diagnostics(); return; }
         String[] labels=new String[options.size()];
         for(int i=0;i<labels.length;i++) labels[i]=show(options.get(i).toString());
-        new AlertDialog.Builder(this).setTitle(show("Источник видео")).setSingleChoiceItems(labels,selected,(d,i) -> {
+        new RecorderDialogBuilder(this).setTitle(show("Источник видео")).setSingleChoiceItems(labels,selected,(d,i) -> {
             selected=i; source.setText(labels[i]);
             getSharedPreferences("recorder",MODE_PRIVATE).edit().putString("source",options.get(i).toString()).apply();
             d.dismiss(); update();
@@ -267,12 +267,12 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         body.setBackgroundColor(BG); body.setPadding(dp(12),dp(6),dp(12),dp(8));
         LinearLayout header=new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.addView(label(probe()?"Доступ ГУ · 0.4":"Диагностика",22,TEXT),flex(0,-2,1));
+        header.addView(label(probe()?"Доступ ГУ · 0.4":"Диагностика",RecorderStyle.TITLE,TEXT),flex(0,-2,1));
         if (probe()) header.addView(button("Разрешения",v -> ((RecorderApp)getApplication()).permissions(this)),flex(-2,-2,0));
         header.addView(button("Обновить",v -> diagnostics()),flex(-2,-2,0));
         header.addView(button("Закрыть",v -> dialog.dismiss()),flex(-2,-2,0));
         body.addView(header);
-        TextView detail=label("Проверяю оборудование ГУ…",16,TEXT);
+        TextView detail=label("Проверяю оборудование ГУ…",RecorderStyle.BODY,TEXT);
         detail.setTextIsSelectable(true);
         detail.setPadding(dp(16),dp(12),dp(16),dp(12));
         detail.setLineSpacing(dp(3),1f);
@@ -320,7 +320,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         }
         Context app=getApplicationContext();
         SharedPreferences prefs=getSharedPreferences("recorder",MODE_PRIVATE);
-        AlertDialog wait=new AlertDialog.Builder(this).setTitle(show("Скорость USB"))
+        AlertDialog wait=new RecorderDialogBuilder(this).setTitle(show("Скорость USB"))
                 .setMessage(show("Запись и проверка 16 МиБ…")).setNegativeButton(show("Скрыть"),null).show();
         new Thread(() -> {
             String result;
@@ -340,7 +340,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
                 wait.dismiss();
                 if (!dialog.isShowing()) return;
                 diagnostics();
-                if (visible) new AlertDialog.Builder(this).setTitle(show("Скорость USB"))
+                if (visible) new RecorderDialogBuilder(this).setTitle(show("Скорость USB"))
                         .setMessage(show(text)).setPositiveButton(show("Закрыть"),null).show();
             });
         },"USB speed test").start();
@@ -355,7 +355,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
                 b.setEnabled(true);
                 b.setText(title);
                 if (message==null || isFinishing() || isDestroyed()) return;
-                AlertDialog.Builder result=new AlertDialog.Builder(this).setTitle(show("Экспорт диагностики"))
+                AlertDialog.Builder result=new RecorderDialogBuilder(this).setTitle(show("Экспорт диагностики"))
                     .setMessage(show(message)).setPositiveButton(show("Закрыть"),null);
                 if (probe() && usb && !message.startsWith("Отчёт сохранён"))
                     result.setNeutralButton(show("Настроить USB"),(d,i) -> chooseUsb(report));
@@ -412,7 +412,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
                 } else {
                     String message="USB готов к записи. Папка для записи доступна.";
                     if (readyPath!=null) message+="\n\n"+readyPath;
-                    new AlertDialog.Builder(this).setTitle(show("Доступ к флешке"))
+                    new RecorderDialogBuilder(this).setTitle(show("Доступ к флешке"))
                         .setMessage(show(message))
                         .setNeutralButton(show("Выбрать папку USB"),(dialog,index) -> openUsbPicker())
                         .setPositiveButton(show("Закрыть"),null).show();
@@ -432,7 +432,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         String message="На ГУ недоступен системный выбор папки USB.\n"
                 +"Распакуйте USB-архив в корень флешки или сохраните диагностику в память ГУ.";
         if (reason!=null) message+="\n\n"+reason;
-        AlertDialog.Builder help=new AlertDialog.Builder(this).setTitle(show("Доступ к флешке"))
+        AlertDialog.Builder help=new RecorderDialogBuilder(this).setTitle(show("Доступ к флешке"))
                 .setMessage(show(message)).setPositiveButton(show("Закрыть"),null);
         if (probe() && RecorderStorage.legacy() && !RecorderStorage.shared(this)) {
             help.setNeutralButton(show("Разрешения Android"),(d,i) -> {
@@ -449,7 +449,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
 
     private void exportUsbReport(String report) {
         DiagnosticExport.toRemovable(this,report,message -> runOnUiThread(() -> {
-            if (message!=null && !isDestroyed() && !isFinishing()) new AlertDialog.Builder(this)
+            if (message!=null && !isDestroyed() && !isFinishing()) new RecorderDialogBuilder(this)
                 .setTitle(show("Экспорт диагностики")).setMessage(show(message)).setPositiveButton(show("Закрыть"),null).show();
         }));
     }
@@ -469,7 +469,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
             } catch (java.io.IOException | RuntimeException e) {
                 runOnUiThread(() -> {
                     if (isDestroyed() || isFinishing()) return;
-                    new AlertDialog.Builder(this).setTitle(show("Доступ к флешке"))
+                    new RecorderDialogBuilder(this).setTitle(show("Доступ к флешке"))
                         .setMessage(show(HardwareDiagnostics.error(e))).setPositiveButton(show("Закрыть"),null).show();
                 });
             }
@@ -497,7 +497,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         super.onDestroy();
     }
     @Override protected void onStart() {
-        super.onStart(); ArchiveService.kick(this); bindService(new Intent(this,RecordingService.class),connection,BIND_AUTO_CREATE); ui.post(poll);
+        super.onStart(); AppUpdates.started(this); ArchiveService.kick(this); bindService(new Intent(this,RecordingService.class),connection,BIND_AUTO_CREATE); ui.post(poll);
     }
     @Override protected void onStop() {
         ui.removeCallbacks(poll);

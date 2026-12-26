@@ -5,6 +5,10 @@ import android.app.ActivityManager;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.hardware.display.DisplayManager;
+import android.util.DisplayMetrics;
+import android.view.Display;
+import android.view.View;
 import android.hardware.Sensor;
 import android.hardware.SensorManager;
 import android.hardware.camera2.CameraManager;
@@ -22,6 +26,10 @@ final class HardwareDiagnostics {
 
     static void scan(Context context, String source, String status, Consumer<String> callback) {
         Context app=context.getApplicationContext();
+        View content=context instanceof android.app.Activity
+                ? ((android.app.Activity)context).findViewById(android.R.id.content) : null;
+        String window=content!=null && content.getWidth()>0 && content.getHeight()>0 && content.getDisplay()!=null
+                ? "ID "+content.getDisplay().getDisplayId()+" · "+content.getWidth()+" × "+content.getHeight()+" px" : null;
         Handler ui=new Handler(Looper.getMainLooper());
         HandlerThread thread=new HandlerThread("Recorder hardware checks");
         thread.start();
@@ -29,26 +37,52 @@ final class HardwareDiagnostics {
         worker.post(() -> {
             StringBuilder out=new StringBuilder();
             try {
-                describe(app,source,status,out);
+                describe(app,source,status,window,out);
             } catch (RuntimeException | LinkageError e) {
                 out.append("\nОшибка проверки — ").append(error(e));
             }
             Consumer<String> finish=signals -> {
-                String report=((RecorderApp)app).accessProbe()
-                    ? "Доступ ГУ 0.4 · "+time(System.currentTimeMillis())+"\n"+signals+"\n\n"+out
-                    : out+"\n\nДАННЫЕ АВТОМОБИЛЯ\n"+signals;
+                String report=signals.isEmpty() ? out.toString() :
+                    "Доступ ГУ 0.4 · "+time(System.currentTimeMillis())+"\n"+signals+"\n\n"+out;
                 thread.quitSafely();
                 ui.post(() -> callback.accept(report));
             };
             try {
                 ((RecorderApp)app).inspect(worker,finish);
             } catch (RuntimeException | LinkageError e) {
-                finish.accept("Ошибка Android Automotive — "+error(e));
+                finish.accept("Ошибка проверки — "+error(e));
             }
         });
     }
 
-    private static void describe(Context app, String source, String status, StringBuilder out) {
+    private static void screens(Context app,String window,StringBuilder out) {
+        boolean en=UiLanguage.english();
+        out.append(en?"\n\nDISPLAYS":"\n\nЭКРАНЫ");
+        try {
+            DisplayManager manager=app.getSystemService(DisplayManager.class);
+            Display[] displays=manager==null?new Display[0]:manager.getDisplays();
+            if(displays.length==0) out.append(en?"\nNo displays available":"\nНет доступных экранов");
+            for(Display d:displays){
+                out.append("\nID ").append(d.getDisplayId()).append(" · ").append(d.getName());
+                if(d.getDisplayId()==Display.DEFAULT_DISPLAY) out.append(en?" · default":" · основной");
+                try {
+                    Display.Mode mode=d.getMode();
+                    out.append(en?"\n  Active mode · ":"\n  Активный режим · ")
+                       .append(mode.getPhysicalWidth()).append(" × ").append(mode.getPhysicalHeight())
+                       .append(" px · ").append(String.format(Locale.ROOT,"%.2f",mode.getRefreshRate()))
+                       .append(en?" Hz":" Гц");
+                    DisplayMetrics metrics=new DisplayMetrics();
+                    d.getRealMetrics(metrics);
+                    out.append(en?"\n  System resolution · ":"\n  Разрешение системы · ")
+                       .append(metrics.widthPixels).append(" × ").append(metrics.heightPixels)
+                       .append(" px · ").append(metrics.densityDpi).append(" dpi");
+                } catch(RuntimeException e){ out.append(" · ").append(error(e)); }
+            }
+        } catch(RuntimeException e){ out.append("\n").append(error(e)); }
+        if(window!=null) out.append(en?"\nCamRecorder content · ":"\nОбласть приложения · ").append(window);
+    }
+
+    private static void describe(Context app, String source, String status, String window, StringBuilder out) {
         SharedPreferences prefs=app.getSharedPreferences("recorder",Context.MODE_PRIVATE);
         out.append("CamRecorder");
         try {
@@ -56,6 +90,7 @@ final class HardwareDiagnostics {
         } catch (PackageManager.NameNotFoundException ignored) { }
         out.append("  ·  ").append(time(System.currentTimeMillis()))
            .append("\nИсточник — ").append(source).append("\nСостояние — ").append(status.split("\n",2)[0]);
+        screens(app,window,out);
         if (!((RecorderApp)app.getApplicationContext()).accessProbe()) {
             out.append("\n\nЗАЖИГАНИЕ · GWM ADAPTER")
                .append("\nАвтозапись — ").append(BootReceiver.enabled(app)?"включена":"выключена")
@@ -116,6 +151,7 @@ final class HardwareDiagnostics {
         out.append("\nРолик в ГУ · ").append(prefs.getInt("segmentMinutes",5)).append(" мин")
             .append("\nЛимит архива в ГУ · ").append(ClipStore.localLimitGiB(app)).append(" ГиБ")
             .append("\nХранение на USB · ").append(prefs.getInt("days",VideoArchive.DEFAULT_DAYS)).append(" дн.")
+            .append("\nМассовый перенос · ").append(prefs.getString("lastBatch","ещё не запускался"))
             .append("\nПеренос · ").append(prefs.getString("lastArchive","ещё не запускался"))
             .append("\nПоследнее событие · ").append(prefs.getString("lastIncident","нет"));
 

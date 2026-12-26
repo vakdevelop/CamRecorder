@@ -47,7 +47,7 @@ public final class AccessApp extends RecorderApp {
         }).show();
     }
 
-    @Override String additionalSignals(Object properties,Method get) {
+    String additionalSignals(Object properties,Method get) {
         StringBuilder s=new StringBuilder();
         read(s,properties,get,"Передача КПП",0x11400401,Integer.class,"CAR_POWERTRAIN","");
         read(s,properties,get,"Стояночный тормоз",0x11200402,Boolean.class,"CAR_POWERTRAIN","");

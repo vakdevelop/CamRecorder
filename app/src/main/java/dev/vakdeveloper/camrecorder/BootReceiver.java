@@ -25,6 +25,7 @@ public final class BootReceiver extends BroadcastReceiver {
         if (start!=null) c.startForegroundService(start);
     }
     @Override public void onReceive(Context c,Intent event) {
+        if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(event.getAction())) AppUpdates.replaced(c);
         if (enabled(c)) {
             resumeAuto(c);
         } else if (Intent.ACTION_BOOT_COMPLETED.equals(event.getAction()) &&

@@ -20,7 +20,6 @@ public final class RecordingService extends Service {
     private ClipStore store;
     private CameraInputs cameras;
     private H9Camera h9;
-    private DriveMonitor monitor;
     private GwmIgnition ignition;
     private GwmIgnition.Listener currentListener;
     private volatile boolean automatic;
@@ -150,6 +149,7 @@ public final class RecordingService extends Service {
                 status=automatic?"Подключение GWM Adapter…":"Подключение камер…";
                 startForeground(1,notice(status));
                 active=true;
+                AppUpdates.backgroundStart(this);
                 worker.post(() -> arm(request));
             }
         } else if (STOP.equals(action)) {
@@ -247,22 +247,7 @@ public final class RecordingService extends Service {
             ignition.start();
             return;
         }
-        if (checking || !prefs.getBoolean("ignition",false)) { start(intent); return; }
-        status="Подключение к автомобилю…";
-        monitor=new DriveMonitor(worker,new DriveMonitor.Listener() {
-            @Override public void state(String pause) {
-                if (pause==null) {
-                    if (canvas==null && currentStart==null) start(intent);
-                } else if (!status.equals(pause)) {
-                    String result=releaseCapture(pause);
-                    if (!result.equals(pause)) { finish(result,true); return; }
-                    status=pause;
-                    getSystemService(NotificationManager.class).notify(1,notice(pause));
-                }
-            }
-            @Override public void unavailable(String reason) { finish(reason,true); }
-        },prefs.getBoolean("park",false));
-        monitor.connect(this);
+        start(intent);
     }
     private void start(Intent intent) {
         currentStart=intent;
@@ -491,7 +476,6 @@ public final class RecordingService extends Service {
         if (!active) return;
         worker.removeCallbacks(retryArchive);
         boolean wasCheck=checking;
-        if (monitor!=null) { monitor.close(); monitor=null; }
         if (ignition!=null) { ignition.close(); ignition=null; currentListener=null; }
         String stats=checking && canvas!=null && startedAt>0
             ? canvas.statistics(checkIds,SystemClock.elapsedRealtime()-startedAt) : "";

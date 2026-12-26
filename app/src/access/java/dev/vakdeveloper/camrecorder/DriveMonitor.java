@@ -15,7 +15,7 @@ final class DriveMonitor implements ServiceConnection {
     private final Handler handler;
     private final Listener listener;
     private Consumer<String> inspection;
-    private RecorderApp app;
+    private AccessApp app;
     private final boolean park;
     private Object car, properties;
     private Method getProperty;
@@ -27,7 +27,7 @@ final class DriveMonitor implements ServiceConnection {
     }
     static void inspect(Context context, Handler handler, Consumer<String> result) {
         DriveMonitor monitor=new DriveMonitor(handler,null,false);
-        monitor.app=(RecorderApp)context.getApplicationContext();
+        monitor.app=(AccessApp)context.getApplicationContext();
         monitor.inspection=result;
         monitor.connect(context);
     }

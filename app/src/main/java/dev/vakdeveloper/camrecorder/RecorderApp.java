@@ -12,9 +12,8 @@ import java.io.*;
 public class RecorderApp extends Application {
     boolean accessProbe() { return false; }
     void permissions(android.app.Activity activity) { }
-    String additionalSignals(Object manager,java.lang.reflect.Method get) { return ""; }
     void inspect(android.os.Handler worker,java.util.function.Consumer<String> finish) {
-        DriveMonitor.inspect(this,worker,finish);
+        finish.accept("");
     }
     static String publicDir(Context context) {
         return ((RecorderApp)context.getApplicationContext()).accessProbe() ? "CamRecorder04" : "CamRecorder";

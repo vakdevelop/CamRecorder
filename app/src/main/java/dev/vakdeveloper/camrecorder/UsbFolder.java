@@ -58,7 +58,7 @@ final class UsbFolder implements ArchiveDirectory {
         if (removable.isEmpty()) return false;
         String[] names=new String[removable.size()];
         for (int i=0;i<names.length;i++) names[i]=removable.get(i).getDescription(activity);
-        new android.app.AlertDialog.Builder(activity).setTitle(UiLanguage.show("Выберите накопитель"))
+        new RecorderDialogBuilder(activity).setTitle(UiLanguage.show("Выберите накопитель"))
             .setItems(names,(dialog,index) -> {
                 if (!scoped(activity,removable.get(index))) activity.usbPickerUnavailable();
             }).setNegativeButton(UiLanguage.show("Отмена"),null).show();

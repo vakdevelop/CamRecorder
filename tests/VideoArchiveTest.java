@@ -122,10 +122,110 @@ public final class VideoArchiveTest {
         }
     }
 
+    private static void batch(Path root) throws Exception {
+        File local=Files.createDirectory(root.resolve("batch")).toFile();
+        File samples=Files.createDirectory(root.resolve("batch-samples")).toFile();
+        File usb=Files.createDirectory(root.resolve("batch-usb")).toFile();
+        VideoArchive a=new VideoArchive(local,usb,7,NOW,s->{});
+        File one=clip(local,"20261214_070000"),two=clip(samples,"20261214_080000");
+        File partial=new File(local,"cam_20261214_070000_000"+ID+".partial.mp4");
+        Files.write(partial.toPath(),PAYLOAD);
+        long[] last={0,0};
+        int count=a.moveAll(samples,(done,total,bytes,size)->{
+            check(total==2 && bytes>=last[0] && bytes<=size,"batch progress");
+            last[0]=bytes;last[1]=done;
+        });
+        check(count==2 && last[0]==4L*PAYLOAD.length && last[1]==2,"batch count");
+        for(File f:new File[]{one,two})
+            check(!f.exists() && Arrays.equals(PAYLOAD,Files.readAllBytes(new File(usb,f.getName()).toPath())),"batch copy");
+        check(partial.exists(),"partial untouched");
+        File original=clip(local,"20261214_090000");
+        File target=new File(usb,original.getName());
+        try {
+            boolean[] mounted={true};
+            File drive=new File(usb.getPath()){
+                @Override public boolean isDirectory(){return mounted[0] && super.isDirectory();}
+            };
+            new VideoArchive(local,drive,7,NOW,s->{}).moveAll(samples,(d,t,b,s)->{if(b==s)mounted[0]=false;});
+            throw new AssertionError("missing destination");
+        } catch(IOException expected) {check(original.exists(),"unplug keeps source");}
+        Files.write(target.toPath(),new byte[PAYLOAD.length]);
+        try {
+            a.moveAll(samples,(d,t,b,s)->{});
+            throw new AssertionError("wrong hash");
+        } catch(IOException expected) {check(original.exists(),"bad hash keeps source");}
+    }
+
+    private static void manual(Path root) throws Exception {
+        File local=Files.createDirectory(root.resolve("manual")).toFile();
+        File usb=Files.createDirectory(root.resolve("flash")).toFile();
+        File samples=root.resolve("back").toFile();
+        File one=clip(local,"20261214_080000"), two=clip(local,"20261214_090000");
+        File conflict=new File(usb,one.getName());
+        Files.write(conflict.toPath(),new byte[PAYLOAD.length]);
+        ManualTransfer job=new ManualTransfer(false,null);
+        class Disk implements ManualTransfer.Volume {
+            int calls,waits;
+            boolean connected;
+            public File open() throws IOException {
+                check(job.total==2,"count before USB");
+                if(!connected) return null;
+                if(++calls==1) throw new IOException("I/O");
+                return usb;
+            }
+            public boolean present(){ return connected; }
+            public void pause(long ms){ waits++; connected=true; }
+        }
+        Disk disk=new Disk();
+        job.run(local,samples,disk);
+        check(disk.waits==4 && job.failed==1 && job.done==1 && one.exists() && !two.exists(),"skip conflict");
+        ManualTransfer back=new ManualTransfer(true,two.getName());
+        back.run(local,samples,disk);
+        check(back.done==1 && conflict.exists() && !new File(usb,two.getName()).exists() &&
+                Arrays.equals(PAYLOAD,Files.readAllBytes(new File(samples,two.getName()).toPath())),"reverse");
+        ManualTransfer retry=new ManualTransfer(false,null);
+        check(one.delete() && conflict.delete(),"reset conflict fixture");
+        File extra=clip(local,"20261214_093000");
+        Disk unstable=new Disk(){
+            boolean first=true;
+            @Override public boolean present(){
+                if(first){first=false;connected=false;}
+                return connected;
+            }
+        };
+        unstable.connected=true;
+        unstable.calls=1;
+        retry.run(local,samples,unstable);
+        check(unstable.waits==1 && retry.done==2 && !extra.exists() &&
+                !new File(samples,two.getName()).exists(),"remount before delete");
+    }
+
     public static void main(String[] args) throws Exception {
         new Random(24).nextBytes(PAYLOAD);
         Path root = Files.createTempDirectory("h9-test-");
         selectedTransfer(root);
+        batch(root);
+        manual(root);
+        File clipsDir=Files.createDirectory(root.resolve("clearLocal")).toFile();
+        File samplesDir=Files.createDirectory(root.resolve("clearSamples")).toFile();
+        File external=clip(root.toFile(),"20261214_080000");
+        File normal=clip(clipsDir,"20261214_090000"), sample=clip(samplesDir,"20261214_100000");
+        File saved=new File(clipsDir,normal.getName().replace(".mp4","-save.mp4"));
+        Files.copy(normal.toPath(),saved.toPath());
+        File active=new File(clipsDir,"cam_20261214_090000_000"+ID+".partial.mp4");
+        Files.write(active.toPath(),PAYLOAD);
+        File newer=clip(clipsDir,"20261214_110000");
+        check(VideoArchive.clearLocal(clipsDir,samplesDir,Arrays.asList(normal,sample,saved,external,active))==3 &&
+            !normal.exists() && !sample.exists() && !saved.exists() && active.exists() && external.exists() && newer.exists(),"clear only selected local clips");
+        ManualTransfer eta=new ManualTransfer(false,null);
+        eta.start=eta.lastProgress=1;
+        eta.bytes=300L<<20;
+        eta.completed=200L<<20;
+        eta.elapsed=10_000_000_000L;
+        check(eta.estimate(1).endsWith("0:20") && eta.estimate(2_000_000_000L).endsWith("0:20"),"stable estimate");
+        check(eta.estimate(4_000_000_000L).contains("Ожидание"),"stall");
+        eta.active=100L<<20;
+        check(eta.estimate(1).endsWith("0:15"),"progress estimate");
         localRotation(root);
         usbRotation(root);
         File gu = Files.createDirectory(root.resolve("local")).toFile();

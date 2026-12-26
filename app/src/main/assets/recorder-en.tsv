@@ -51,27 +51,7 @@ H9 · Штатные камеры	H9 · Factory cameras
 Папка недоступна	Folder unavailable
 Отчёт сохранён в выбранной папке	Report saved to the selected folder
 Ошибка экспорта. 	Export failed. 
-Нет соединения с Android Automotive	No connection to Android Automotive
-Служба автомобиля недоступна	Car service unavailable
-Приложению недоступна библиотека android.car	The app cannot access the android.car library
-Не удалось подключиться к android.car	Could not connect to android.car
-Зажигание — 	Ignition — 
-\nСелектор КПП — 	\nGear selector — 
-Служба свойств автомобиля недоступна	Car property service unavailable
-служба вернула null	service returned null
-значение недоступно · статус 	value unavailable · status 
-значение не получено	no value received
-не определено (0)	undefined (0)
-получено значение 	received value 
 недоступно	unavailable
-ГУ не сообщает зажигание	Head unit does not report ignition state
-Ожидание зажигания	Waiting for ignition
-ГУ не сообщает положение КПП	Head unit does not report gear position
-Пауза в режиме P	Paused in Park
-ГУ не разрешило чтение зажигания или КПП	Head unit denied access to ignition or gear data
-Потеряна связь с автомобилем	Lost connection to the vehicle
-. Зажигание и КПП недоступны.	. Ignition and gear data are unavailable.
-. Отключите учёт зажигания для ручного запуска.	. Disable ignition monitoring for manual recording.
 Штатная служба не подтверждена	Factory service could not be verified
 Неизвестный интерфейс GWM	Unknown GWM interface
 Метод чтения не поддерживается	Read method is unsupported
@@ -95,8 +75,6 @@ QCarCam · входы	QCarCam · Inputs
  · кадров 	 · Frames 
 \nОшибка проверки — 	\nCheck failed — 
 Доступ ГУ 0.4 · 	Head unit access 0.4 · 
-\n\nДАННЫЕ АВТОМОБИЛЯ\n	\n\nVEHICLE DATA\n
-Ошибка Android Automotive — 	Android Automotive error — 
 \nИсточник — 	\nSource — 
 \nСостояние — 	\nStatus — 
 \n\nЗАЖИГАНИЕ · GWM ADAPTER	\n\nIGNITION · GWM ADAPTER
@@ -212,8 +190,6 @@ TXT в ГУ	TXT to head unit
 Дата и время на видео	Date and time on video
 Коррекция «рыбьего глаза» для 4 камер	Fisheye correction for four cameras
 H.265, если доступен	H.265 when available
-Учитывать зажигание через Android Automotive	Use ignition state from Android Automotive
-Записывать и в режиме P	Record in Park as well
 Запуск штатных камер H9 после загрузки ГУ	Start H9 cameras when the head unit boots
 Битрейт, Мбит/с	Bitrate, Mbps
 Частота, до кадров/с	Frame rate limit, fps
@@ -261,7 +237,6 @@ CamRecorder · по зажиганию	CamRecorder · Ignition
  · MP4 в ГУ	 · MP4 in head unit storage
  · без записи	 · No recording
 Проверка начата, итог пока не получен	Check started, result pending
-Подключение к автомобилю…	Connecting to vehicle…
 Нет доступных камер	No cameras available
 Подключение камер	Connecting cameras
 Кодер H.264 · файл в памяти ГУ	H.264 encoder · Writing to head unit storage
