@@ -1,5 +1,13 @@
 [
   {
+    "versionName": "1.2.0-beta.10",
+    "versionCode": 32,
+    "apkUrl": "https://github.com/vakdevelop/CamRecorder/releases/download/v1.2.0-beta.10/CamRecorder-1.2.0-beta.10.apk",
+    "sha256": "6953b0299070bf59e6c9bc84736032e6ff4312b6bf172b44724feb40054d08ad",
+    "ru": "Унифицировали шрифты и размеры кнопок. В диалогах переноса разделили длинные сообщения на абзацы. Проверили расположение подписей на эмуляторе с параметрами экрана Haval H9.",
+    "en": "Unified fonts and button sizes. Split long transfer messages into paragraphs and checked label placement on an emulator configured for the Haval H9 display."
+  },
+  {
     "versionName": "1.2.0-beta.9",
     "versionCode": 32,
     "apkUrl": "https://github.com/vakdevelop/CamRecorder/releases/download/v1.2.0-beta.9/CamRecorder-1.2.0-beta.9.apk",

@@ -45,7 +45,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
     };
     private int dp(int v) { return Math.round(v*getResources().getDisplayMetrics().density); }
     private TextView label(String s,int size,int color) {
-        TextView v=new TextView(this); v.setText(show(s)); v.setTextSize(size); v.setTextColor(color);
+        TextView v=new TextView(this); v.setText(show(s)); RecorderStyle.text(v,size); v.setTextColor(color);
         v.setGravity(Gravity.CENTER_VERTICAL); return v;
     }
     private void tint(Button b,int color) {
@@ -53,7 +53,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         b.setBackground(bg); b.setTextColor(color==PANEL?TEXT:BG);
     }
     private Button button(String title,View.OnClickListener click) {
-        Button b=new Button(this); b.setAllCaps(false); b.setText(show(title)); b.setTextSize(16);
+        Button b=new Button(this); RecorderStyle.action(b); b.setText(show(title));
         b.setMinHeight(dp(52)); b.setMinimumHeight(dp(52)); b.setMinWidth(0); b.setMinimumWidth(0);
         b.setPadding(dp(14),dp(5),dp(14),dp(5)); tint(b,PANEL); b.setOnClickListener(click);
         return b;
@@ -75,7 +75,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         LinearLayout root=new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(BG); root.setPadding(dp(12),dp(6),dp(12),dp(8));
         LinearLayout top=new LinearLayout(this); top.setGravity(Gravity.CENTER_VERTICAL);
-        status=label("Подключение…",16,DIM);
+        status=label("Подключение…",RecorderStyle.BODY,DIM);
         status.setMaxLines(2);
         source=button("Камера",v -> choose());
         top.addView(source,flex(-2,-2,0)); top.addView(status,flex(0,-2,1));
@@ -83,10 +83,10 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         FrameLayout monitor=new FrameLayout(this); monitor.setBackgroundColor(0xff050a0e);
         view=new SurfaceView(this); view.getHolder().addCallback(this);
         monitor.addView(view,new FrameLayout.LayoutParams(-1,-1));
-        hint=label("",18,DIM); hint.setGravity(Gravity.CENTER); hint.setPadding(dp(18),0,dp(18),0);
+        hint=label("",RecorderStyle.BODY,DIM); hint.setGravity(Gravity.CENTER); hint.setPadding(dp(18),0,dp(18),0);
         hint.setBackgroundColor(0xff0b1318); monitor.addView(hint,new FrameLayout.LayoutParams(-1,-1));
         root.addView(monitor,flex(-1,0,1));
-        archiveStatus=label("",15,DIM);
+        archiveStatus=label("",RecorderStyle.BODY,DIM);
         archiveStatus.setMaxLines(2);
         archiveStatus.setPadding(dp(6),0,dp(6),0);
         root.addView(archiveStatus);
@@ -267,12 +267,12 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         body.setBackgroundColor(BG); body.setPadding(dp(12),dp(6),dp(12),dp(8));
         LinearLayout header=new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.addView(label(probe()?"Доступ ГУ · 0.4":"Диагностика",22,TEXT),flex(0,-2,1));
+        header.addView(label(probe()?"Доступ ГУ · 0.4":"Диагностика",RecorderStyle.TITLE,TEXT),flex(0,-2,1));
         if (probe()) header.addView(button("Разрешения",v -> ((RecorderApp)getApplication()).permissions(this)),flex(-2,-2,0));
         header.addView(button("Обновить",v -> diagnostics()),flex(-2,-2,0));
         header.addView(button("Закрыть",v -> dialog.dismiss()),flex(-2,-2,0));
         body.addView(header);
-        TextView detail=label("Проверяю оборудование ГУ…",16,TEXT);
+        TextView detail=label("Проверяю оборудование ГУ…",RecorderStyle.BODY,TEXT);
         detail.setTextIsSelectable(true);
         detail.setPadding(dp(16),dp(12),dp(16),dp(12));
         detail.setLineSpacing(dp(3),1f);

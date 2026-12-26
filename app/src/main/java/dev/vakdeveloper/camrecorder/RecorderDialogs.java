@@ -13,17 +13,22 @@ final class RecorderDialogs {
     private static final int EXPORT=407;
     private static SharedPreferences prefs(Activity a) { return a.getSharedPreferences("recorder",Context.MODE_PRIVATE); }
     private static CheckBox check(Activity a,LinearLayout parent,String name,String key,boolean initial) {
-        CheckBox b=new CheckBox(a); b.setText(show(name)); b.setTextSize(17); b.setChecked(prefs(a).getBoolean(key,initial));
+        CheckBox b=new CheckBox(a);
+        b.setText(show(name));
+        RecorderStyle.text(b,RecorderStyle.BODY);
+        b.setMinHeight(Math.round(48*a.getResources().getDisplayMetrics().density));
+        b.setChecked(prefs(a).getBoolean(key,initial));
         parent.addView(b); return b;
     }
     private static Spinner number(Activity a, LinearLayout parent, String title,String key,int initial,Integer... options) {
         LinearLayout row=new LinearLayout(a); row.setGravity(Gravity.CENTER_VERTICAL);
-        TextView t=new TextView(a); t.setText(show(title)); t.setTextSize(16);
+        TextView t=new TextView(a); t.setText(show(title)); RecorderStyle.text(t,RecorderStyle.BODY);
         row.addView(t,new LinearLayout.LayoutParams(0,-2,1));
         Spinner spinner=new Spinner(a);
         ArrayAdapter<Integer> adapter=new ArrayAdapter<>(a,android.R.layout.simple_spinner_item,options);
         adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item); spinner.setAdapter(adapter);
         spinner.setSelection(Math.max(0,adapter.getPosition(prefs(a).getInt(key,initial))));
+        row.setMinimumHeight(Math.round(48*a.getResources().getDisplayMetrics().density));
         row.addView(spinner); parent.addView(row); return spinner;
     }
     static void settings(MainActivity a) {
@@ -31,10 +36,11 @@ final class RecorderDialogs {
         int padding=(int)(20*a.getResources().getDisplayMetrics().density);
         box.setPadding(padding,0,padding,0); ScrollView scroll=new ScrollView(a); scroll.addView(box);
         LinearLayout languageRow=new LinearLayout(a);
+        languageRow.setMinimumHeight(Math.round(48*a.getResources().getDisplayMetrics().density));
         languageRow.setGravity(Gravity.CENTER_VERTICAL);
         TextView languageLabel=new TextView(a);
         languageLabel.setText(UiLanguage.english()?"App language":"Язык приложения");
-        languageLabel.setTextSize(16);
+        RecorderStyle.text(languageLabel,RecorderStyle.BODY);
         languageRow.addView(languageLabel,new LinearLayout.LayoutParams(0,-2,1));
         Spinner language=new Spinner(a);
         ArrayAdapter<String> languages=new ArrayAdapter<>(a,android.R.layout.simple_spinner_item,
@@ -46,7 +52,7 @@ final class RecorderDialogs {
         box.addView(languageRow);
         CheckBox updates=check(a,box,UiLanguage.english()?"Check for updates daily":"Проверять обновления раз в сутки","checkUpdates",true);
         boolean en=UiLanguage.english();
-        Button channel=new Button(a);
+        Button channel=new Button(a); RecorderStyle.action(channel);
         String[] choices=en?new String[]{"Stable","Beta"}:new String[]{"Стабильный","Тестовый"};
         String title=en?"Update channel":"Канал обновлений";
         Runnable refreshChannel=()->{
@@ -64,11 +70,11 @@ final class RecorderDialogs {
                 AppUpdates.check(a,true);
             }).show());
         box.addView(channel);
-        Button checkNow=new Button(a);
+        Button checkNow=new Button(a); RecorderStyle.action(checkNow);
         checkNow.setText((UiLanguage.english()?"Check for updates":"Проверить обновления")+" · "+AppUpdates.version(a));
         checkNow.setOnClickListener(v -> AppUpdates.check(a,true));
         box.addView(checkNow);
-        Button versions=new Button(a);
+        Button versions=new Button(a); RecorderStyle.action(versions);
         versions.setText(en?"Choose a test release":"Выбрать тестовый релиз");
         versions.setOnClickListener(v -> AppUpdates.catalog(a,refreshChannel));
         box.addView(versions);
@@ -79,6 +85,7 @@ final class RecorderDialogs {
         else {
             TextView help=new TextView(a);
             help.setText(show("Камеры H9 · запуск при включении зажигания, включая P. При выключении ролик сохраняется. Ожидание возобновляется после загрузки ГУ."));
+            RecorderStyle.text(help,RecorderStyle.BODY);
             box.addView(help);
         }
         Spinner days=number(a,box,"Хранить на USB, дней","days",VideoArchive.DEFAULT_DAYS,1,2,3,4,5,6,7,10,14,21,30,60,90);
@@ -110,10 +117,10 @@ final class RecorderDialogs {
         Spinner scale=number(a,box,"Масштаб записи, %","videoScale",100,100,75,50);
         TextView info=new TextView(a); info.setText(show("При отключении USB кадры остаются в оперативной памяти до 10 с. Затем запись приостанавливается до подключения флешки. Если включён резерв, запись продолжится в ГУ. «Остановить» отменяет ожидание.\n«Происшествие» копирует вчерашние и сегодняшние ролики до нажатия. Копии хранятся до ручного удаления."));
         if (captureActive) info.append(show("\nДлина ролика и параметры видео применятся при следующем запуске записи. Режим запуска можно изменить после остановки."));
+        RecorderStyle.text(info,RecorderStyle.BODY);
         info.setPadding(0,padding/2,0,0); box.addView(info);
         if (((RecorderApp)a.getApplication()).accessProbe()) {
-            Button usb=new Button(a);
-            usb.setAllCaps(false);
+            Button usb=new Button(a); RecorderStyle.action(usb);
             usb.setText(show(UsbFolder.configured(a)?"Сменить папку USB":"Настроить USB"));
             usb.setOnClickListener(view -> a.chooseUsb(null));
             box.addView(usb);
@@ -195,6 +202,7 @@ final class RecorderDialogs {
                 list.setAdapter(new ArrayAdapter<>(a,android.R.layout.simple_list_item_1,labels));
                 if(files.isEmpty()){
                     TextView empty=new TextView(a);
+                    RecorderStyle.text(empty,RecorderStyle.BODY);
                     empty.setPadding(3*dp,2*dp,3*dp,2*dp);
                     empty.setText(show("Завершённых роликов пока нет."));
                     panel.addView(empty);
@@ -243,6 +251,7 @@ final class RecorderDialogs {
     }
     private static Button archiveAction(LinearLayout row,String title,int gap,Runnable action){
         Button b=new Button(row.getContext(),null,android.R.attr.buttonBarButtonStyle);
+        RecorderStyle.action(b);
         b.setText(title);
         b.setSingleLine();
         b.setOnClickListener(v->action.run());
@@ -276,11 +285,17 @@ final class RecorderDialogs {
     }
 
     private static void confirmImport(Activity a,String only) {
-        new RecorderDialogBuilder(a).setTitle("USB → ГУ")
-            .setMessage((only==null?"Переместить все завершённые ролики":"Переместить "+only)+
-                " в пробные записи ГУ? После проверки SHA-256 оригиналы будут удалены с USB. В ГУ останется минимум 512 МиБ свободного места.")
+        boolean en=UiLanguage.english();
+        String question=en
+                ? (only==null?"Move all completed clips":"Move this clip")+" to test recordings on the head unit?"
+                : (only==null?"Переместить все завершённые ролики":"Переместить этот ролик")+" в пробные записи ГУ?";
+        String warning=en
+                ? "Originals will be deleted from USB after SHA-256 verification.\nAt least 512 MiB will remain free on the head unit."
+                : "После проверки SHA-256 оригиналы будут удалены с USB.\nНа ГУ останется не менее 512 МиБ свободного места.";
+        new RecorderDialogBuilder(a).setTitle(en?"USB → HU":"USB → ГУ")
+            .setMessage(question+(only==null?"":"\n"+only)+"\n\n"+warning)
             .setNegativeButton(show("Отмена"),null)
-            .setPositiveButton("Переместить",(d,i)->moveAll(a,true,only)).show();
+            .setPositiveButton(en?"Move":"Переместить",(d,i)->moveAll(a,true,only)).show();
     }
     private static void moveAll(Activity a,boolean reverse,String only) {
         ManualTransfer job;
@@ -295,7 +310,7 @@ final class RecorderDialogs {
         int pad=(int)(24*a.getResources().getDisplayMetrics().density);
         box.setPadding(pad,pad,pad,pad);
         TextView text=new TextView(a);
-        text.setTextSize(16);
+        RecorderStyle.text(text,RecorderStyle.BODY);
         ProgressBar bar=new ProgressBar(a,null,android.R.attr.progressBarStyleHorizontal);
         bar.setMax(100);
         box.addView(text);

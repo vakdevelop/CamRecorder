@@ -1,10 +1,10 @@
 {
-  "versionName": "1.2.0-beta.9",
+  "versionName": "1.2.0-beta.10",
   "versionCode": 32,
-  "apkUrl": "https://github.com/vakdevelop/CamRecorder/releases/download/v1.2.0-beta.9/CamRecorder-1.2.0-beta.9.apk",
-  "sha256": "418483316888d28be84186cddb0179d5327b8f3710af26d3de5176389c15f599",
+  "apkUrl": "https://github.com/vakdevelop/CamRecorder/releases/download/v1.2.0-beta.10/CamRecorder-1.2.0-beta.10.apk",
+  "sha256": "6953b0299070bf59e6c9bc84736032e6ff4312b6bf172b44724feb40054d08ad",
   "changelog": {
-    "en": "Diagnostics and TXT reports now show the resolution, refresh rate, and density of each available display, plus the app content size.",
-    "ru": "В диагностике и TXT-отчёте появился раздел «Экраны». Для каждого доступного экрана указаны разрешение, частота обновления и плотность в DPI. Отдельно показан размер области приложения."
+    "en": "Unified fonts and button sizes. Split long transfer messages into paragraphs and checked label placement on an emulator configured for the Haval H9 display.",
+    "ru": "Унифицировали шрифты и размеры кнопок. В диалогах переноса разделили длинные сообщения на абзацы. Проверили расположение подписей на эмуляторе с параметрами экрана Haval H9."
   }
 }

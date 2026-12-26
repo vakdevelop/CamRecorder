@@ -13,9 +13,12 @@ final class RecorderDialogBuilder extends AlertDialog.Builder {
     @Override public AlertDialog create() {
         AlertDialog dialog=super.create();
         dialog.setOnShowListener(ignored->{
-            for(int id:new int[]{-1,-2,-3}) {
+            android.widget.TextView message=dialog.findViewById(android.R.id.message);
+            if(message!=null) RecorderStyle.text(message,RecorderStyle.BODY);
+            for(int id:new int[]{AlertDialog.BUTTON_POSITIVE,AlertDialog.BUTTON_NEGATIVE,AlertDialog.BUTTON_NEUTRAL}) {
                 Button button=dialog.getButton(id);
                 if(button==null || button.getVisibility()!=View.VISIBLE) continue;
+                RecorderStyle.action(button);
                 if(button.getLayoutParams() instanceof ViewGroup.MarginLayoutParams){
                     ViewGroup.MarginLayoutParams lp=(ViewGroup.MarginLayoutParams)button.getLayoutParams();
                     int gap=Math.round(8*button.getResources().getDisplayMetrics().density);
