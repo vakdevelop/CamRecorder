@@ -1,10 +1,10 @@
 {
-  "versionName": "1.2.0-beta.10",
+  "versionName": "1.2.0-beta.11",
   "versionCode": 32,
-  "apkUrl": "https://github.com/vakdevelop/CamRecorder/releases/download/v1.2.0-beta.10/CamRecorder-1.2.0-beta.10.apk",
-  "sha256": "6953b0299070bf59e6c9bc84736032e6ff4312b6bf172b44724feb40054d08ad",
+  "apkUrl": "https://github.com/vakdevelop/CamRecorder/releases/download/v1.2.0-beta.11/CamRecorder-1.2.0-beta.11.apk",
+  "sha256": "1a1be1a4fac8f02dc1f4169eb4132b7d95a83349114a7dd6fb0ef9ff33d1fbba",
   "changelog": {
-    "en": "Unified fonts and button sizes. Split long transfer messages into paragraphs and checked label placement on an emulator configured for the Haval H9 display.",
-    "ru": "Унифицировали шрифты и размеры кнопок. В диалогах переноса разделили длинные сообщения на абзацы. Проверили расположение подписей на эмуляторе с параметрами экрана Haval H9."
+    "en": "Ignition-based recording now uses GWM Adapter only. Removed the Android Automotive and Record in Park options and the Android Automotive diagnostic check.",
+    "ru": "Автозапись по зажиганию теперь работает только через GWM Adapter. Из настроек убраны Android Automotive и запись в режиме P. Диагностика больше не опрашивает Android Automotive."
   }
 }

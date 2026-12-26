@@ -42,16 +42,15 @@ final class HardwareDiagnostics {
                 out.append("\nОшибка проверки — ").append(error(e));
             }
             Consumer<String> finish=signals -> {
-                String report=((RecorderApp)app).accessProbe()
-                    ? "Доступ ГУ 0.4 · "+time(System.currentTimeMillis())+"\n"+signals+"\n\n"+out
-                    : out+"\n\nДАННЫЕ АВТОМОБИЛЯ\n"+signals;
+                String report=signals.isEmpty() ? out.toString() :
+                    "Доступ ГУ 0.4 · "+time(System.currentTimeMillis())+"\n"+signals+"\n\n"+out;
                 thread.quitSafely();
                 ui.post(() -> callback.accept(report));
             };
             try {
                 ((RecorderApp)app).inspect(worker,finish);
             } catch (RuntimeException | LinkageError e) {
-                finish.accept("Ошибка Android Automotive — "+error(e));
+                finish.accept("Ошибка проверки — "+error(e));
             }
         });
     }

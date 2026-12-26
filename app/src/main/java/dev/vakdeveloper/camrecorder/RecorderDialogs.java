@@ -97,20 +97,13 @@ final class RecorderDialogs {
         CheckBox stamp=check(a,box,"Дата и время на видео","stamp",true);
         CheckBox warp=check(a,box,"Коррекция «рыбьего глаза» для 4 камер","warp",false);
         CheckBox hevc=check(a,box,"H.265, если доступен","hevc",false);
-        CheckBox ignition=check(a,box,"Учитывать зажигание через Android Automotive","ignition",false);
-        CheckBox park=check(a,box,"Записывать и в режиме P","park",false);
-        park.setEnabled(ignition.isChecked());
-        ignition.setOnCheckedChangeListener((v,checked) -> park.setEnabled(checked));
         CheckBox boot=check(a,box,"Запуск штатных камер H9 после загрузки ГУ","boot",false);
         if (!H9Camera.supported() || android.os.Build.VERSION.SDK_INT>29) boot.setVisibility(View.GONE);
         auto.setOnCheckedChangeListener((v,on) -> {
-            if (on) { ignition.setChecked(false); boot.setChecked(false); }
-            ignition.setEnabled(!on);
+            if (on) boot.setChecked(false);
             boot.setEnabled(!on);
         });
         auto.setEnabled(!captureActive);
-        ignition.setEnabled(!auto.isChecked() && !captureActive);
-        park.setEnabled(ignition.isChecked() && !captureActive);
         boot.setEnabled(!auto.isChecked() && !captureActive);
         Spinner mbps=number(a,box,"Битрейт, Мбит/с","mbps",4,2,4,8);
         Spinner fps=number(a,box,"Частота, до кадров/с","fps",20,15,20,25);
@@ -136,8 +129,7 @@ final class RecorderDialogs {
                     .putInt("segmentMinutes",(Integer)minutes.getSelectedItem()).putInt("mbps",(Integer)mbps.getSelectedItem())
                     .putInt("fps",(Integer)fps.getSelectedItem()).putInt("videoScale",(Integer)scale.getSelectedItem());
                 boolean canChangeMode=!captureActive && !a.captureActive();
-                if (canChangeMode) edit.putBoolean("ignition",ignition.isChecked()).putBoolean("park",park.isChecked())
-                    .putBoolean("boot",boot.isChecked()).putBoolean("gwmAuto",auto.isChecked());
+                if (canChangeMode) edit.putBoolean("boot",boot.isChecked()).putBoolean("gwmAuto",auto.isChecked());
                 boolean wasEnabled=prefs(a).getBoolean("checkUpdates",true);
                 edit.apply();
                 if (wasEnabled!=updates.isChecked()) AppUpdates.auto(a);
