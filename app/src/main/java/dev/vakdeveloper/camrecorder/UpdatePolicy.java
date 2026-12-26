@@ -1,6 +1,16 @@
 package dev.vakdeveloper.camrecorder;
 
 final class UpdatePolicy {
+    static final long DAY=86400000L;
+
+    static boolean due(boolean enabled,boolean beta,long last,long now) {
+        return enabled && (beta || last<=0 || last>now || now-last>=DAY);
+    }
+
+    static boolean matchesInstall(String expected,String actual,long before,long updated) {
+        return !expected.isEmpty() && expected.equals(actual) && updated>before;
+    }
+
     static boolean selectable(long installedCode,long code,String name) {
         return code>=installedCode && name.matches("[0-9]+[.][0-9]+[.][0-9]+-beta[.][0-9]+");
     }

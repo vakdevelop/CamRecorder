@@ -119,11 +119,11 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
     }
 
     boolean foreground;
-    @Override protected void onPause(){ foreground=false; super.onPause(); }
+    @Override protected void onPause(){ foreground=false; AppUpdates.paused(this); super.onPause(); }
     @Override protected void onResume() {
         foreground=true;
         super.onResume();
-        if (!probe() && UiLanguage.selected(this) && allowed()) AppUpdates.check(this,false);
+        AppUpdates.resumed(this);
     }
 
     private boolean languageChanged;
@@ -497,7 +497,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         super.onDestroy();
     }
     @Override protected void onStart() {
-        super.onStart(); ArchiveService.kick(this); bindService(new Intent(this,RecordingService.class),connection,BIND_AUTO_CREATE); ui.post(poll);
+        super.onStart(); AppUpdates.started(this); ArchiveService.kick(this); bindService(new Intent(this,RecordingService.class),connection,BIND_AUTO_CREATE); ui.post(poll);
     }
     @Override protected void onStop() {
         ui.removeCallbacks(poll);

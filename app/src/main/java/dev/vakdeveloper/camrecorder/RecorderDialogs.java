@@ -49,7 +49,12 @@ final class RecorderDialogs {
         Button channel=new Button(a);
         String[] choices=en?new String[]{"Stable","Beta"}:new String[]{"Стабильный","Тестовый"};
         String title=en?"Update channel":"Канал обновлений";
-        Runnable refreshChannel=()->channel.setText(title+" · "+choices[prefs(a).getBoolean("beta",false)?1:0]);
+        Runnable refreshChannel=()->{
+            boolean beta=prefs(a).getBoolean("beta",false);
+            channel.setText(title+" · "+choices[beta?1:0]);
+            updates.setText(beta?(en?"Check on each launch":"Проверять обновления при каждом запуске"):
+                (en?"Check for updates daily":"Проверять обновления раз в сутки"));
+        };
         refreshChannel.run();
         channel.setOnClickListener(v -> new RecorderDialogBuilder(a).setTitle(title)
             .setSingleChoiceItems(choices,prefs(a).getBoolean("beta",false)?1:0,(dialog,index)->{
@@ -126,7 +131,9 @@ final class RecorderDialogs {
                 boolean canChangeMode=!captureActive && !a.captureActive();
                 if (canChangeMode) edit.putBoolean("ignition",ignition.isChecked()).putBoolean("park",park.isChecked())
                     .putBoolean("boot",boot.isChecked()).putBoolean("gwmAuto",auto.isChecked());
+                boolean wasEnabled=prefs(a).getBoolean("checkUpdates",true);
                 edit.apply();
+                if (wasEnabled!=updates.isChecked()) AppUpdates.auto(a);
                 if (canChangeMode && auto.isChecked()) a.enableAuto();
                 ArchiveService.kick(a);
                 a.changeLanguage(language.getSelectedItemPosition()==1);

@@ -150,6 +150,7 @@ public final class RecordingService extends Service {
                 status=automatic?"Подключение GWM Adapter…":"Подключение камер…";
                 startForeground(1,notice(status));
                 active=true;
+                AppUpdates.backgroundStart(this);
                 worker.post(() -> arm(request));
             }
         } else if (STOP.equals(action)) {

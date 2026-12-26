@@ -44,22 +44,109 @@ public final class AppUpdates extends Activity {
         } finally { conn.disconnect(); }
     }
     private static boolean alive(Activity a){return !a.isFinishing() && !a.isDestroyed();}
+    private static final android.os.Handler UI=new android.os.Handler(android.os.Looper.getMainLooper());
+    private static MainActivity visible;
+    private static java.util.function.Consumer<MainActivity> offer;
+    private static java.lang.ref.WeakReference<AlertDialog> prompt=new java.lang.ref.WeakReference<>(null);
+    private static Runnable timer;
+    private static boolean launched;
+    private static final int NOTICE=47;
+    private static SharedPreferences prefs(Context c){return c.getSharedPreferences("recorder",MODE_PRIVATE);}
+    private static Intent home(Context c){
+        return new Intent(c,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK |
+                Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+    }
+    private static void bringForward(Context c,String text){
+        try { c.startActivity(home(c)); }
+        catch(RuntimeException e){android.util.Log.w("CamUpdate","Open UI",e);}
+        UI.postDelayed(()->{
+            if(visible!=null || (offer==null && !prefs(c).contains("installedNotice"))) return;
+            try {
+                NotificationManager manager=c.getSystemService(NotificationManager.class);
+                manager.createNotificationChannel(new NotificationChannel("updates","CamRecorder",
+                        NotificationManager.IMPORTANCE_DEFAULT));
+                manager.notify(NOTICE,new Notification.Builder(c,"updates")
+                    .setSmallIcon(android.R.drawable.stat_sys_download_done).setContentTitle("CamRecorder")
+                    .setContentText(text).setAutoCancel(true).setContentIntent(PendingIntent.getActivity(c,
+                        NOTICE,home(c),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT)).build());
+            } catch(RuntimeException e){android.util.Log.w("CamUpdate","Notify",e);}
+        },2000);
+    }
+    static void replaced(Context context){
+        Context c=context.getApplicationContext();
+        SharedPreferences p=prefs(c);
+        PackageInfo pi=current(c);
+        if(!UpdatePolicy.matchesInstall(p.getString("installTarget",""),pi.versionName,
+                p.getLong("installBefore",Long.MAX_VALUE),pi.lastUpdateTime)) return;
+        p.edit().remove("installTarget").remove("installSession").remove("installBefore")
+                .putString("installedNotice",pi.versionName).commit();
+        if(visible!=null) resumed(visible);
+        else bringForward(c,tr("Установлена версия ","Installed ")+pi.versionName);
+    }
+    static void resumed(MainActivity a){
+        visible=a;
+        a.getSystemService(NotificationManager.class).cancel(NOTICE);
+        SharedPreferences p=prefs(a);
+        String installed=p.getString("installedNotice",null);
+        if(installed!=null){
+            p.edit().remove("installedNotice").apply();
+            toast(a,tr("CamRecorder обновлён до версии ","CamRecorder updated to ")+installed);
+        }
+        if(offer!=null){
+            java.util.function.Consumer<MainActivity> show=offer;
+            offer=null;
+            show.accept(a);
+        }
+    }
+    static void paused(MainActivity a){ if(visible==a) visible=null; }
+    static void started(MainActivity a){
+        launched=true;
+        AlertDialog existing=prompt.get();
+        if(offer==null && (existing==null || !existing.isShowing() || existing.getOwnerActivity()!=a)) auto(a);
+    }
+    static void backgroundStart(Context c){
+        if(!launched){ launched=true; auto(c); }
+    }
+    static void auto(Context context){
+        Context c=context.getApplicationContext();
+        if(timer!=null) UI.removeCallbacks(timer);
+        SharedPreferences p=prefs(c);
+        if(!p.getBoolean("checkUpdates",true) || ((RecorderApp)c).accessProbe() ||
+                !UiLanguage.selected(c)) return;
+        boolean beta=p.getBoolean("beta",false);
+        long last=p.getLong("lastCheck.main",0),now=System.currentTimeMillis();
+        boolean due=UpdatePolicy.due(true,beta,last,now);
+        if(!beta){
+            timer=()->auto(c);
+            UI.postDelayed(timer,due?900000L:last+UpdatePolicy.DAY-now);
+        }
+        if(due) query(c,null);
+    }
     static void check(MainActivity a,boolean manual){
-        SharedPreferences p=a.getSharedPreferences("recorder",MODE_PRIVATE);
+        if(!manual){ auto(a); return; }
+        Context c=a.getApplicationContext();
+        if(timer!=null) UI.removeCallbacks(timer);
+        if(!prefs(c).getBoolean("beta",false) && prefs(c).getBoolean("checkUpdates",true)){
+            timer=()->auto(c);
+            UI.postDelayed(timer,900000L);
+        }
+        query(c,a);
+    }
+    private static void query(Context c,MainActivity caller){
+        boolean manual=caller!=null;
+        SharedPreferences p=prefs(c);
         boolean beta=p.getBoolean("beta",false);
         String branch=beta?"test":"main";
         String checked="lastCheck."+branch;
-        long elapsed=System.currentTimeMillis()-p.getLong(checked,0);
-        if(!manual && (!p.getBoolean("checkUpdates",true) || elapsed>=0 && elapsed<86400000)) return;
         if(!busy.compareAndSet(false,true)){
-            if(manual) toast(a,tr("Проверка уже идёт","Already checking"));
+            if(manual) toast(c,tr("Проверка уже идёт","Already checking"));
             return;
         }
-        if(manual) toast(a,tr("Проверка обновлений…","Checking for updates…"));
+        if(manual) toast(c,tr("Проверка обновлений…","Checking for updates…"));
         new Thread(()->{
             try {
-                if(Arrays.asList(a.getAssets().list("")).contains("camera2.txt")){
-                    if(manual) a.runOnUiThread(()->toast(a,tr("Для Camera2 нет обновлений","No Camera2 updates")));
+                if(Arrays.asList(c.getAssets().list("")).contains("camera2.txt")){
+                    if(manual) UI.post(()->toast(c,tr("Для Camera2 нет обновлений","No Camera2 updates")));
                     return;
                 }
                 ByteArrayOutputStream out=new ByteArrayOutputStream();
@@ -74,27 +161,37 @@ public final class AppUpdates extends Activity {
                         !hash.matches("[a-fA-F0-9]{64}")) throw new IOException("Invalid release metadata");
                 String notes=info.getJSONObject("changelog").getString(UiLanguage.english()?"en":"ru");
                 p.edit().putLong(checked,System.currentTimeMillis()).apply();
-                a.runOnUiThread(()->{
-                    if(!alive(a) || !a.foreground || beta!=p.getBoolean("beta",false) || !manual && !p.getBoolean("checkUpdates",true)) return;
-                    PackageInfo installed=current(a);
+                UI.post(()->{
+                    if(beta!=p.getBoolean("beta",false) || !manual && !p.getBoolean("checkUpdates",true)) return;
+                    PackageInfo installed=current(c);
                     if(!UpdatePolicy.accepts(installed.getLongVersionCode(),installed.versionName,code,name,beta)){
-                        if(manual) toast(a,code<installed.getLongVersionCode()?
+                        if(manual) toast(c,code<installed.getLongVersionCode()?
                             tr("Установлена более новая сборка. Дождитесь следующего выпуска.","Installed build is newer. Wait for the next release."):
                             tr("Обновлений нет","Up to date"));
                         return;
                     }
                     if(!manual && name.equals(p.getString("skippedVersion."+branch,""))) return;
-                    new RecorderDialogBuilder(a).setTitle("CamRecorder "+version(a)+" → "+name)
+                    offer=a->{
+                        if(!alive(a) || beta!=p.getBoolean("beta",false) ||
+                                !manual && !p.getBoolean("checkUpdates",true)) return;
+                        AlertDialog existing=prompt.get();
+                        if(existing!=null && existing.isShowing() && existing.getOwnerActivity()==a) return;
+                        AlertDialog shown=new RecorderDialogBuilder(a).setTitle("CamRecorder "+version(a)+" → "+name)
                         .setMessage(notes).setPositiveButton(tr("Обновить","Update"),(d,i)->download(a,name,code,url,hash,beta,false))
                         .setNegativeButton(tr("Позже","Later"),null)
                         .setNeutralButton(tr("Пропустить","Skip"),(d,i)->p.edit().putString("skippedVersion."+branch,name).apply()).show();
+                        shown.setOwnerActivity(a);
+                        prompt=new java.lang.ref.WeakReference<>(shown);
+                    };
+                    if(visible!=null) resumed(visible);
+                    else bringForward(c,tr("Доступно обновление ","Update available ")+name);
                 });
             } catch(FileNotFoundException missing){
                 if(beta){
                     p.edit().putLong(checked,System.currentTimeMillis()).apply();
-                    if(manual) a.runOnUiThread(()->toast(a,tr("Тестовых выпусков пока нет","No beta releases yet")));
-                } else error(a,missing,manual);
-            } catch(Exception e){ error(a,e,manual); }
+                    if(manual) UI.post(()->toast(c,tr("Тестовых выпусков пока нет","No beta releases yet")));
+                } else if(manual) error(caller,missing,true);
+            } catch(Exception e){ if(manual) error(caller,e,true); }
             finally {busy.set(false);}
         },"Update check").start();
     }
@@ -199,8 +296,14 @@ public final class AppUpdates extends Activity {
                         if(!alive(a) || !a.foreground || beta!=a.getSharedPreferences("recorder",MODE_PRIVATE).getBoolean("beta",false) || !idle(a)){s.abandon();return;}
                         PendingIntent result=PendingIntent.getActivity(a,session,new Intent(a,AppUpdates.class),
                             PendingIntent.FLAG_UPDATE_CURRENT | (android.os.Build.VERSION.SDK_INT>=31?PendingIntent.FLAG_MUTABLE:0));
+                        if(!prefs(a).edit().putString("installTarget",name)
+                                .putLong("installBefore",current(a).lastUpdateTime)
+                                .putInt("installSession",session).commit()) {
+                            s.abandon();
+                            throw new IOException("Не удалось сохранить параметры установки");
+                        }
                         s.commit(result.getIntentSender());
-                    } catch(Exception e){error(a,e,true);}
+                    } catch(Exception e){clearInstall(a,session);error(a,e,true);}
                 });
                 id=-1;
             } catch(Exception e){error(a,e,true);}
@@ -210,6 +313,12 @@ public final class AppUpdates extends Activity {
             }
         },"Update download").start();
     }
+    private static void clearInstall(Context c,int id){
+        SharedPreferences p=prefs(c);
+        if(id>=0 && id==p.getInt("installSession",-1))
+            p.edit().remove("installSession").remove("installTarget").remove("installBefore").commit();
+    }
+
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
         int status=getIntent().getIntExtra(PackageInstaller.EXTRA_STATUS,1);
@@ -217,7 +326,11 @@ public final class AppUpdates extends Activity {
             if(status==PackageInstaller.STATUS_PENDING_USER_ACTION){
                 Intent prompt=getIntent().getParcelableExtra(Intent.EXTRA_INTENT);
                 startActivity(prompt.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-            } else if(status!=PackageInstaller.STATUS_SUCCESS) toast(this,tr("Обновление не установлено","Update not installed"));
+            } else if(status==PackageInstaller.STATUS_SUCCESS) replaced(this);
+            else {
+                clearInstall(this,getIntent().getIntExtra(PackageInstaller.EXTRA_SESSION_ID,-1));
+                toast(this,tr("Обновление не установлено","Update not installed"));
+            }
         } catch(RuntimeException e){toast(this,e.toString());}
         finish();
     }

@@ -1,10 +1,10 @@
 {
-  "versionName": "1.2.0-beta.4",
+  "versionName": "1.2.0-beta.6",
   "versionCode": 32,
-  "apkUrl": "https://github.com/vakdevelop/CamRecorder/releases/download/v1.2.0-beta.4/CamRecorder-1.2.0-beta.4.apk",
-  "sha256": "36263166d49424928a9846e17566183eb28468c40182c3a2ba453a36de5f017f",
+  "apkUrl": "https://github.com/vakdevelop/CamRecorder/releases/download/v1.2.0-beta.6/CamRecorder-1.2.0-beta.6.apk",
+  "sha256": "0ec9b3f8ab8dd19f71aa861f4b53f0dc5b5a676b5bd568f6f39c84f04db71f24",
   "changelog": {
-    "en": "Separated dialog buttons, improved contrast and transfer estimates based on verified clips. Added a storage wait indicator.",
-    "ru": "Кнопки в диалогах разделены отступами и выделены цветом. Прогноз времени переноса появляется после проверки первого ролика. При задержке отображается «Ожидание накопителя…»."
+    "en": "Reopen CamRecorder after updating. Check on launch and foreground return for beta, daily for stable. Show an update prompt when a release is found in the background.",
+    "ru": "После обновления CamRecorder открывает главный экран. В тестовом канале проверка выполняется при запуске и возврате из фона, в основном — раз в сутки. При обнаружении обновления в фоне приложение предлагает установку."
   }
 }
