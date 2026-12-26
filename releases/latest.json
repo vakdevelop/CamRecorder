@@ -1,10 +1,10 @@
 {
-  "versionName": "1.2.0-beta.7",
+  "versionName": "1.2.0-beta.8",
   "versionCode": 32,
-  "apkUrl": "https://github.com/vakdevelop/CamRecorder/releases/download/v1.2.0-beta.7/CamRecorder-1.2.0-beta.7.apk",
-  "sha256": "04ac2459d1c824318ddc6b6d8dd4260f95cdfaefffc77737ddac312f10ae5d30",
+  "apkUrl": "https://github.com/vakdevelop/CamRecorder/releases/download/v1.2.0-beta.8/CamRecorder-1.2.0-beta.8.apk",
+  "sha256": "1e678763af124e306ea2fe91468183d4f1cd1fcf2b3af3b8faa764f13eb8fe35",
   "changelog": {
-    "en": "Restored the default dialog theme, removed custom button fills and the dark transfer text background, and increased button spacing.",
-    "ru": "Вернули штатное оформление диалогов ГУ. Убрали цветную заливку кнопок и тёмный фон текста при переносе. Увеличили расстояние между кнопками."
+    "en": "Updated archive controls. Clear HU removes saved clips from the head unit after confirmation, including protected and test clips. USB files and active recording are preserved.",
+    "ru": "В архиве кнопки «ГУ → USB», «USB → ГУ» и «Очистить ГУ» расположены слева, «Закрыть» — справа. После подтверждения очистка удаляет сохранённые ролики с ГУ, включая защищённые и пробные. Текущая запись и файлы на USB сохраняются."
   }
 }

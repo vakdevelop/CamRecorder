@@ -159,8 +159,12 @@ final class RecorderDialogs {
         new Thread(() -> {
             Map<String,SavedClip> all=new HashMap<>();
             ClipStore store=new ClipStore(a);
-            for (File file : store.completed())
+            List<File> local=new ArrayList<>();
+            for (File file : store.completed()) {
+                if(store.internal().equals(file.getParentFile()) || store.samples().equals(file.getParentFile()))
+                    local.add(file);
                 all.putIfAbsent(file.getName(), new SavedClip(file.getName(),file.getAbsolutePath(),file.length()));
+            }
             try {
                 UsbFolder usb=UsbFolder.destination(a);
                 if (usb!=null) {
@@ -183,12 +187,37 @@ final class RecorderDialogs {
             }
             a.runOnUiThread(() -> {
                 if (a.isDestroyed() || a.isFinishing()) return;
-                AlertDialog.Builder dialog=new RecorderDialogBuilder(a).setTitle(show("Архив")).setNegativeButton(show("Закрыть"),null);
-                dialog.setPositiveButton(UiLanguage.english()?"Move all from head unit to USB":"Переместить всё с ГУ на USB",
-                        (d,i)->moveAll(a,false,null));
-                dialog.setNeutralButton("USB → ГУ",(d,i)->confirmImport(a,null));
-                if (files.isEmpty()) dialog.setMessage(show("Завершённых роликов пока нет."));
-                else dialog.setItems(labels,(d,i) -> {
+                boolean en=UiLanguage.english();
+                int dp=Math.round(a.getResources().getDisplayMetrics().density*8);
+                LinearLayout panel=new LinearLayout(a);
+                panel.setOrientation(LinearLayout.VERTICAL);
+                ListView list=new ListView(a);
+                list.setAdapter(new ArrayAdapter<>(a,android.R.layout.simple_list_item_1,labels));
+                if(files.isEmpty()){
+                    TextView empty=new TextView(a);
+                    empty.setPadding(3*dp,2*dp,3*dp,2*dp);
+                    empty.setText(show("Завершённых роликов пока нет."));
+                    panel.addView(empty);
+                } else {
+                    int height=Math.min(a.getResources().getDisplayMetrics().heightPixels/2,
+                            Math.min(10,files.size())*7*dp);
+                    panel.addView(list,new LinearLayout.LayoutParams(-1,height));
+                }
+                LinearLayout row=new LinearLayout(a);
+                row.setPadding(dp,dp,dp,dp);
+                panel.addView(row);
+                AlertDialog dialog=new RecorderDialogBuilder(a).setTitle(show("Архив")).setView(panel).create();
+                HorizontalScrollView actions=new HorizontalScrollView(a);
+                LinearLayout left=new LinearLayout(a);
+                actions.addView(left);
+                row.addView(actions,new LinearLayout.LayoutParams(0,-2,1));
+                archiveAction(left,en?"HU → USB":"ГУ → USB",dp,()->{dialog.dismiss();moveAll(a,false,null);});
+                archiveAction(left,en?"USB → HU":"USB → ГУ",dp,()->{dialog.dismiss();confirmImport(a,null);});
+                archiveAction(left,en?"Clear HU":"Очистить ГУ",dp,()->confirmClear(a,dialog,store,local))
+                        .setEnabled(!local.isEmpty());
+                archiveAction(row,show("Закрыть"),dp,dialog::dismiss);
+                list.setOnItemClickListener((parent,view,i,id)->{
+                    dialog.dismiss();
                     SavedClip clip=files.get(i);
                     if (!clip.local(store)) {
                         new RecorderDialogBuilder(a).setTitle(labels[i])
@@ -199,7 +228,7 @@ final class RecorderDialogs {
                     }
                     new RecorderDialogBuilder(a).setTitle(labels[i])
                         .setMessage(show("Оригинал в ГУ будет удалён после проверки копии на USB.")+"\n"+clip.name)
-                        .setPositiveButton(show("Перенести на USB"),(dialog1,which) -> {
+                        .setPositiveButton(en?"HU → USB":"ГУ → USB",(dialog1,which) -> {
                             try { ArchiveService.transfer(a,clip.name,clip.sample(store)); }
                             catch (RuntimeException e) {
                                 Toast.makeText(a,show("Ошибка переноса · "+HardwareDiagnostics.error(e)),Toast.LENGTH_LONG).show();
@@ -212,6 +241,40 @@ final class RecorderDialogs {
             });
         },"List clips").start();
     }
+    private static Button archiveAction(LinearLayout row,String title,int gap,Runnable action){
+        Button b=new Button(row.getContext(),null,android.R.attr.buttonBarButtonStyle);
+        b.setText(title);
+        b.setSingleLine();
+        b.setOnClickListener(v->action.run());
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,-2);
+        lp.setMargins(gap,0,gap,0);
+        row.addView(b,lp);
+        return b;
+    }
+
+    private static void confirmClear(Activity a,AlertDialog archive,ClipStore store,List<File> local){
+        boolean en=UiLanguage.english();
+        String message=en?"Permanently delete "+local.size()+" saved clips from the head unit, including protected and test clips? USB and active recordings are unaffected.":
+            "Удалить без возможности восстановления все сохранённые ролики на ГУ ("+local.size()+"), включая защищённые и пробные?\n\nЗаписи на USB и текущая запись останутся.";
+        new RecorderDialogBuilder(a).setTitle(en?"Clear head unit":"Очистить ГУ")
+            .setMessage(message).setNegativeButton(show("Отмена"),null)
+            .setPositiveButton(en?"Delete all":"Удалить всё",(d,i)->{
+                if(ArchiveService.busy()){
+                    Toast.makeText(a,en?"Wait for transfer to finish":"Дождитесь завершения переноса",Toast.LENGTH_LONG).show();
+                    return;
+                }
+                archive.dismiss();
+                new Thread(()->{
+                    int count=VideoArchive.clearLocal(store.internal(),store.samples(),local);
+                    a.runOnUiThread(()->{
+                        if(a.isFinishing() || a.isDestroyed()) return;
+                        Toast.makeText(a,(en?"Deleted ":"Удалено с ГУ · ")+count+(en?" of ":" из ")+local.size(),Toast.LENGTH_LONG).show();
+                        archive(a);
+                    });
+                },"Clear local clips").start();
+            }).show();
+    }
+
     private static void confirmImport(Activity a,String only) {
         new RecorderDialogBuilder(a).setTitle("USB → ГУ")
             .setMessage((only==null?"Переместить все завершённые ролики":"Переместить "+only)+

@@ -242,6 +242,21 @@ final class VideoArchive {
     private long processed,expected;
     private int done,total;
 
+    static int clearLocal(File internal,File samples,List<File> selected) {
+        int deleted=0;
+        synchronized (LOCAL_FILES) {
+            for (File clip:selected) {
+                File parent=clip.getParentFile();
+                if ((!internal.equals(parent) && !samples.equals(parent)) ||
+                        !FINISHED.matcher(clip.getName()).matches() || COPYING.contains(clip) ||
+                        Files.isSymbolicLink(parent.toPath()) || Files.isSymbolicLink(clip.toPath()) ||
+                        !clip.isFile()) continue;
+                if (clip.delete()) deleted++;
+            }
+        }
+        return deleted;
+    }
+
     static List<File> snapshot(File... dirs) throws IOException {
         List<File> files=new ArrayList<>();
         for (File dir:dirs) if (dir.exists()) files.addAll(clips(list(dir)));
