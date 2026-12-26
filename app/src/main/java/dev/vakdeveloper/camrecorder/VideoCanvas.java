@@ -43,10 +43,10 @@ final class VideoCanvas {
     private EGLSurface record = EGL14.EGL_NO_SURFACE, preview = EGL14.EGL_NO_SURFACE;
     private int video, label, labelTex, width, height;
     private GpsOverlay gps;
-    private Bitmap gpsBitmap;
-    private Canvas gpsCanvas;
-    private int gpsTex;
-    private String lastGps;
+    private GwmSpeed speed;
+    private Caption gpsLabel,speedLabel;
+    private int lastSpeed=-2;
+    void setSpeed(GwmSpeed speed) { this.speed=speed; lastSpeed=-2; }
     void setGps(GpsOverlay gps) { this.gps=gps; }
 
     private Bitmap labelBitmap;
@@ -210,7 +210,7 @@ final class VideoCanvas {
         if (!fresh || !complete) return false;
         long start=System.nanoTime();
         if (stamp) updateStamp();
-        if (gps!=null) updateGps();
+        updateOverlays();
         if (encoding) {
             draw(width,height,recordDirections);
             timing.draw.since(start);
@@ -267,21 +267,41 @@ final class VideoCanvas {
         bitmap.recycle();
     }
 
-    private void updateGps() {
-        String text=gps.text();
-        if (text.equals(lastGps)) return;
-        if (gpsBitmap==null) {
+    private final class Caption {
+        final Bitmap bitmap;
+        final Canvas canvas;
+        final int tex;
+        String last;
+        Caption(String widest) {
             if (label==0) label=program(LABEL);
-            gpsTex=texture(GLES20.GL_TEXTURE_2D);
-            int pixels=(int)Math.ceil(paint.measureText("GPS  -90.000000  -180.000000"))+24;
-            gpsBitmap=Bitmap.createBitmap(pixels,40,Bitmap.Config.ARGB_8888);
-            gpsCanvas=new Canvas(gpsBitmap);
+            tex=texture(GLES20.GL_TEXTURE_2D);
+            int pixels=(int)Math.ceil(paint.measureText(widest))+24;
+            bitmap=Bitmap.createBitmap(pixels,40,Bitmap.Config.ARGB_8888);
+            canvas=new Canvas(bitmap);
         }
-        gpsBitmap.eraseColor(0xb0202728);
-        gpsCanvas.drawText(text,12,29,paint);
-        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,gpsTex);
-        GLUtils.texImage2D(GLES20.GL_TEXTURE_2D,0,gpsBitmap,0);
-        lastGps=text;
+        void update(String text) {
+            if (text.equals(last)) return;
+            bitmap.eraseColor(0xb0202728);
+            canvas.drawText(text,12,29,paint);
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,tex);
+            GLUtils.texImage2D(GLES20.GL_TEXTURE_2D,0,bitmap,0);
+            last=text;
+        }
+        int width(int lw) { return Math.max(1,lw*bitmap.getWidth()/355); }
+    }
+    private void updateOverlays() {
+        if (gps!=null) {
+            if (gpsLabel==null) gpsLabel=new Caption("GPS  -90.000000  -180.000000");
+            gpsLabel.update(gps.text());
+        }
+        if (speed!=null) {
+            int value=speed.kmh();
+            if (value!=lastSpeed) {
+                if (speedLabel==null) speedLabel=new Caption("220 km/h");
+                speedLabel.update(SpeedReading.label(value,UiLanguage.english()));
+                lastSpeed=value;
+            }
+        }
     }
 
     private void updateStamp() {
@@ -332,15 +352,19 @@ final class VideoCanvas {
                 use(video);
             }
         }
-        if (stamp || gps!=null) {
+        if (stamp || gps!=null || speed!=null) {
             use(label);
             int lw=Math.max(1,w*16/100), lh=Math.max(1,lw*40/355);
             GLES20.glEnable(GLES20.GL_BLEND);
             GLES20.glBlendFunc(GLES20.GL_ONE,GLES20.GL_ONE_MINUS_SRC_ALPHA);
             if (stamp) drawLabel(labelTex,w/100,h/60,lw,lh);
             if (gps!=null) {
-                int gw=Math.max(1,lw*gpsBitmap.getWidth()/355);
-                drawLabel(gpsTex,w-w/100-gw,h/60,gw,lh);
+                int gw=gpsLabel.width(lw);
+                drawLabel(gpsLabel.tex,w-w/100-gw,h/60,gw,lh);
+            }
+            if (speed!=null) {
+                int sw=speedLabel.width(lw);
+                drawLabel(speedLabel.tex,(w-sw)/2,h/60,sw,lh);
             }
             GLES20.glDisable(GLES20.GL_BLEND);
         }
@@ -362,7 +386,8 @@ final class VideoCanvas {
             if (context!=EGL14.EGL_NO_CONTEXT) EGL14.eglDestroyContext(display,context);
             EGL14.eglReleaseThread(); EGL14.eglTerminate(display);
         }
-        if (gpsBitmap!=null) gpsBitmap.recycle();
+        if (gpsLabel!=null) gpsLabel.bitmap.recycle();
+        if (speedLabel!=null) speedLabel.bitmap.recycle();
         if (labelBitmap!=null) labelBitmap.recycle();
     }
 }

@@ -117,6 +117,12 @@ final class HardwareDiagnostics {
            .append("\nИсточник — ").append(source).append("\nСостояние — ").append(status.split("\n",2)[0]);
         screens(app,window,out);
         if (!((RecorderApp)app.getApplicationContext()).accessProbe()) {
+            boolean en=UiLanguage.english();
+            out.append(en?"\n\nVEHICLE SPEED":"\n\nСКОРОСТЬ АВТОМОБИЛЯ");
+            GwmSpeed speed=((RecorderApp)app).lastSpeed;
+            if (!prefs.getBoolean(GwmSpeed.KEY,true)) out.append(en?"\nOverlay off":"\nПодпись выключена");
+            else if (speed==null) out.append(en?"\nOverlay on · waiting for recording":"\nПодпись включена · ожидание записи");
+            else speed.describe(out,en);
             gps((RecorderApp)app,prefs,out);
             out.append("\n\nЗАЖИГАНИЕ · GWM ADAPTER")
                .append("\nАвтозапись — ").append(BootReceiver.enabled(app)?"включена":"выключена")

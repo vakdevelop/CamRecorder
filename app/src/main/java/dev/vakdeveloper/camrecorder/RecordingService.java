@@ -22,6 +22,18 @@ public final class RecordingService extends Service {
     private H9Camera h9;
     private GwmIgnition ignition;
     private GpsOverlay gps;
+    private GwmSpeed speed;
+    void refreshSpeed() { worker.post(this::configureSpeed); }
+    private void configureSpeed() {
+        if (canvas==null) return;
+        if (speed!=null) speed.close();
+        RecorderApp app=(RecorderApp)getApplication();
+        boolean enabled=!app.accessProbe() && getSharedPreferences("recorder",MODE_PRIVATE).getBoolean(GwmSpeed.KEY,true);
+        speed=enabled ? new GwmSpeed(this) : null;
+        app.lastSpeed=speed;
+        canvas.setSpeed(speed);
+        if (speed!=null) speed.start();
+    }
 
     void refreshGps() { worker.post(this::configureGps); }
     private void configureGps() {
@@ -317,6 +329,7 @@ public final class RecordingService extends Service {
             canvas=new VideoCanvas();
             canvas.open(encoder==null?null:encoder.input(),videoSize.getWidth(),videoSize.getHeight(),
                     prefs.getBoolean("stamp",true),prefs.getBoolean("warp",false),prefs.getBoolean("directions",true));
+            configureSpeed();
             configureGps();
             List<Surface> inputs=canvas.inputs(sizes,worker,h9);
             canvas.preview(preview);
@@ -468,6 +481,7 @@ public final class RecordingService extends Service {
         waitingUsb=false;
         currentStart=null;
         recording=false;
+        if (speed!=null) { speed.close(); speed=null; }
         if (gps!=null) { gps.close(); gps=null; }
         // Release the vehicle cameras before waiting for pending USB writes.
         if (cameras!=null) RecorderApp.stage(this,"Отключение камер");

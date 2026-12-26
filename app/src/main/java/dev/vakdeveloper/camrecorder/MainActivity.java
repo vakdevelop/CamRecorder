@@ -140,6 +140,9 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         recreate();
     }
 
+    void applySpeed() {
+        if (service!=null) service.refreshSpeed();
+    }
     void applyGps(boolean manual) {
         if (probe()) return;
         SharedPreferences prefs=getSharedPreferences("recorder",MODE_PRIVATE);
