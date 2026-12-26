@@ -1,5 +1,13 @@
 [
   {
+    "versionName": "1.2.0-beta.7",
+    "versionCode": 32,
+    "apkUrl": "https://github.com/vakdevelop/CamRecorder/releases/download/v1.2.0-beta.7/CamRecorder-1.2.0-beta.7.apk",
+    "sha256": "04ac2459d1c824318ddc6b6d8dd4260f95cdfaefffc77737ddac312f10ae5d30",
+    "ru": "Вернули штатное оформление диалогов ГУ. Убрали цветную заливку кнопок и тёмный фон текста при переносе. Увеличили расстояние между кнопками.",
+    "en": "Restored the default dialog theme, removed custom button fills and the dark transfer text background, and increased button spacing."
+  },
+  {
     "versionName": "1.2.0-beta.6",
     "versionCode": 32,
     "apkUrl": "https://github.com/vakdevelop/CamRecorder/releases/download/v1.2.0-beta.6/CamRecorder-1.2.0-beta.6.apk",

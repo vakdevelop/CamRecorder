@@ -2,9 +2,7 @@ package dev.vakdeveloper.camrecorder;
 
 import android.app.AlertDialog;
 import android.content.Context;
-import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.RippleDrawable;
-import android.content.res.ColorStateList;
+import android.view.ViewGroup;
 import android.view.View;
 import android.widget.Button;
 
@@ -18,21 +16,13 @@ final class RecorderDialogBuilder extends AlertDialog.Builder {
             for(int id:new int[]{-1,-2,-3}) {
                 Button button=dialog.getButton(id);
                 if(button==null || button.getVisibility()!=View.VISIBLE) continue;
-                float dp=button.getResources().getDisplayMetrics().density;
-                int gap=Math.round(5*dp);
-                GradientDrawable fill=new GradientDrawable();
-                fill.setCornerRadius(8*dp);
-                boolean stop="Остановить".contentEquals(button.getText());
-                fill.setColor(stop?0xff962f32:id==AlertDialog.BUTTON_POSITIVE?0xff00695c:0xff36465a);
-                RippleDrawable ripple=new RippleDrawable(ColorStateList.valueOf(0x44ffffff),fill,null);
-                button.setBackground(new android.graphics.drawable.InsetDrawable(ripple,gap));
-                button.setPadding(3*gap,2*gap,3*gap,2*gap);
-                button.setMinHeight(Math.round(56*dp));
-                button.setAllCaps(false);
-                button.setTextSize(16);
-                button.setTextColor(0xffffffff);
-                button.setSingleLine(false);
-                button.setMaxLines(3);
+                if(button.getLayoutParams() instanceof ViewGroup.MarginLayoutParams){
+                    ViewGroup.MarginLayoutParams lp=(ViewGroup.MarginLayoutParams)button.getLayoutParams();
+                    int gap=Math.round(8*button.getResources().getDisplayMetrics().density);
+                    lp.setMarginStart(gap);
+                    lp.setMarginEnd(gap);
+                    button.setLayoutParams(lp);
+                }
             }
         });
         return dialog;

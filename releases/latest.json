@@ -1,10 +1,10 @@
 {
-  "versionName": "1.2.0-beta.6",
+  "versionName": "1.2.0-beta.7",
   "versionCode": 32,
-  "apkUrl": "https://github.com/vakdevelop/CamRecorder/releases/download/v1.2.0-beta.6/CamRecorder-1.2.0-beta.6.apk",
-  "sha256": "0ec9b3f8ab8dd19f71aa861f4b53f0dc5b5a676b5bd568f6f39c84f04db71f24",
+  "apkUrl": "https://github.com/vakdevelop/CamRecorder/releases/download/v1.2.0-beta.7/CamRecorder-1.2.0-beta.7.apk",
+  "sha256": "04ac2459d1c824318ddc6b6d8dd4260f95cdfaefffc77737ddac312f10ae5d30",
   "changelog": {
-    "en": "Reopen CamRecorder after updating. Check on launch and foreground return for beta, daily for stable. Show an update prompt when a release is found in the background.",
-    "ru": "После обновления CamRecorder открывает главный экран. В тестовом канале проверка выполняется при запуске и возврате из фона, в основном — раз в сутки. При обнаружении обновления в фоне приложение предлагает установку."
+    "en": "Restored the default dialog theme, removed custom button fills and the dark transfer text background, and increased button spacing.",
+    "ru": "Вернули штатное оформление диалогов ГУ. Убрали цветную заливку кнопок и тёмный фон текста при переносе. Увеличили расстояние между кнопками."
   }
 }

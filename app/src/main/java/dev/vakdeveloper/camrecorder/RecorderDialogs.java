@@ -232,17 +232,14 @@ final class RecorderDialogs {
         int pad=(int)(24*a.getResources().getDisplayMetrics().density);
         box.setPadding(pad,pad,pad,pad);
         TextView text=new TextView(a);
-        text.setBackgroundColor(0xff192638);
-        text.setTextColor(0xffffffff);
-        text.setPadding(pad/2,pad/2,pad/2,pad/2);
-        text.setTextSize(17);
+        text.setTextSize(16);
         ProgressBar bar=new ProgressBar(a,null,android.R.attr.progressBarStyleHorizontal);
         bar.setMax(100);
         box.addView(text);
         box.addView(bar);
         AlertDialog dialog=new RecorderDialogBuilder(a).setTitle(job.reverse?"USB → ГУ":"ГУ → USB").setView(box)
                 .setNeutralButton("Остановить",(d,i)->job.cancelled=true)
-                .setNegativeButton(en?"Hide":"Скрыть",null).show();
+                .setPositiveButton(en?"Hide":"Скрыть",null).show();
         new Runnable(){
             public void run(){
                 if (!dialog.isShowing() || a.isFinishing() || a.isDestroyed()) return;
@@ -253,7 +250,7 @@ final class RecorderDialogs {
                 if(result==null) bar.postDelayed(this,250);
                 else {
                     dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setVisibility(View.GONE);
-                    dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setText(show("Закрыть"));
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setText(show("Закрыть"));
                 }
             }
         }.run();
