@@ -1,10 +1,10 @@
 {
-  "versionName": "1.2.0-beta.1",
+  "versionName": "1.2.0-beta.3",
   "versionCode": 32,
-  "apkUrl": "https://github.com/vakdevelop/CamRecorder/releases/download/v1.2.0-beta.1/CamRecorder-1.2.0-beta.1.apk",
-  "sha256": "d43f03fee294c16ff76b8169dbaf7739d01f45d86d80d7d30969206291da36d6",
+  "apkUrl": "https://github.com/vakdevelop/CamRecorder/releases/download/v1.2.0-beta.3/CamRecorder-1.2.0-beta.3.apk",
+  "sha256": "a75e065e2a92b8e0f3f59f10b0fac2b057cc9afa291b2f5df1adeea57c70720e",
   "changelog": {
-    "en": "Test release picker and bulk transfer to USB with progress and SHA-256 verification.",
-    "ru": "Выбор тестового релиза в настройках. Перенос всех завершённых роликов с ГУ на USB с прогрессом и проверкой SHA-256."
+    "ru": "Перенос ГУ ↔ USB с проверкой SHA-256, повторными попытками, ожиданием флешки, скоростью и итоговым отчётом. Из архива можно вернуть один ролик или все завершённые записи в ГУ.",
+    "en": "Verified transfers in both directions, retries, USB reconnect, speed, remaining time and summary."
   }
 }

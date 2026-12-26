@@ -30,6 +30,12 @@ final class VideoArchive {
     private final Progress progress;
     private final byte[] buffer = new byte[256 * 1024];
 
+    private java.util.function.BooleanSupplier manualPending=()->false;
+    VideoArchive yieldToManual(java.util.function.BooleanSupplier pending) {
+        manualPending=pending;
+        return this;
+    }
+
     interface Progress { void show(String message); }
 
     VideoArchive(File internal, File usb, int days, LocalDateTime now, Progress progress) {
@@ -224,7 +230,7 @@ final class VideoArchive {
         }
         int moved = 0;
         for (File file : queued) {
-            if (hasRequest()) return;
+            if (manualPending.getAsBoolean() || hasRequest()) return;
             if (!hasJob) progress.show("На USB · " + (moved + 1) + " из " + queued.size());
             if (move(file, archived)) moved++;
         }
@@ -235,6 +241,22 @@ final class VideoArchive {
     private BatchProgress batch;
     private long processed,expected;
     private int done,total;
+
+    static List<File> snapshot(File... dirs) throws IOException {
+        List<File> files=new ArrayList<>();
+        for (File dir:dirs) if (dir.exists()) files.addAll(clips(list(dir)));
+        return files;
+    }
+
+    void moveOne(File file,BatchProgress listener,java.util.function.BooleanSupplier valid) throws IOException {
+        batch=listener;
+        expected=2*file.length();
+        processed=0;
+        try {
+            if (Files.isSymbolicLink(file.toPath()) || !move(file,Collections.emptyList(),valid))
+                throw new IOException("Исходный файл недоступен");
+        } finally { batch=null; }
+    }
 
     int moveAll(File samples,BatchProgress listener) throws IOException {
         if (usb==null || !usb.mounted()) throw new IOException("Подключите флешку");
@@ -267,6 +289,11 @@ final class VideoArchive {
     }
 
     private boolean move(File file, List<ArchiveDirectory.Entry> archived) throws IOException {
+        return move(file,archived,()->true);
+    }
+
+    private boolean move(File file,List<ArchiveDirectory.Entry> archived,
+                         java.util.function.BooleanSupplier valid) throws IOException {
         synchronized (LOCAL_FILES) {
             if (!file.isFile()) return false; // Local rotation already removed this clip.
             if (!COPYING.add(file)) throw new IOException("Ролик уже переносится");
@@ -277,7 +304,7 @@ final class VideoArchive {
             copy(source, usb);
             synchronized (LOCAL_FILES) {
                 ArchiveDirectory.Entry verified=usb.find(file.getName());
-                if (!usb.mounted() || verified==null || verified.size()!=file.length())
+                if (!valid.getAsBoolean() || !usb.mounted() || verified==null || verified.size()!=file.length())
                     throw new IOException("Флешка отключена");
                 // A new incident may need both archives. Its request stays queued.
                 if (!file.delete()) throw new IOException("Копия проверена · не удалось удалить оригинал из ГУ");

@@ -156,11 +156,56 @@ public final class VideoArchiveTest {
         } catch(IOException expected) {check(original.exists(),"bad hash keeps source");}
     }
 
+    private static void manual(Path root) throws Exception {
+        File local=Files.createDirectory(root.resolve("manual")).toFile();
+        File usb=Files.createDirectory(root.resolve("flash")).toFile();
+        File samples=root.resolve("back").toFile();
+        File one=clip(local,"20261214_080000"), two=clip(local,"20261214_090000");
+        File conflict=new File(usb,one.getName());
+        Files.write(conflict.toPath(),new byte[PAYLOAD.length]);
+        ManualTransfer job=new ManualTransfer(false,null);
+        class Disk implements ManualTransfer.Volume {
+            int calls,waits;
+            boolean connected;
+            public File open() throws IOException {
+                check(job.total==2,"count before USB");
+                if(!connected) return null;
+                if(++calls==1) throw new IOException("I/O");
+                return usb;
+            }
+            public boolean present(){ return connected; }
+            public void pause(long ms){ waits++; connected=true; }
+        }
+        Disk disk=new Disk();
+        job.run(local,samples,disk);
+        check(disk.waits==4 && job.failed==1 && job.done==1 && one.exists() && !two.exists(),"skip conflict");
+        ManualTransfer back=new ManualTransfer(true,two.getName());
+        back.run(local,samples,disk);
+        check(back.done==1 && conflict.exists() && !new File(usb,two.getName()).exists() &&
+                Arrays.equals(PAYLOAD,Files.readAllBytes(new File(samples,two.getName()).toPath())),"reverse");
+        ManualTransfer retry=new ManualTransfer(false,null);
+        check(one.delete() && conflict.delete(),"reset conflict fixture");
+        File extra=clip(local,"20261214_093000");
+        Disk unstable=new Disk(){
+            boolean first=true;
+            @Override public boolean present(){
+                if(first){first=false;connected=false;}
+                return connected;
+            }
+        };
+        unstable.connected=true;
+        unstable.calls=1;
+        retry.run(local,samples,unstable);
+        check(unstable.waits==1 && retry.done==2 && !extra.exists() &&
+                !new File(samples,two.getName()).exists(),"remount before delete");
+    }
+
     public static void main(String[] args) throws Exception {
         new Random(24).nextBytes(PAYLOAD);
         Path root = Files.createTempDirectory("h9-test-");
         selectedTransfer(root);
         batch(root);
+        manual(root);
         localRotation(root);
         usbRotation(root);
         File gu = Files.createDirectory(root.resolve("local")).toFile();

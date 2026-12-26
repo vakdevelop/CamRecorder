@@ -178,11 +178,18 @@ final class RecorderDialogs {
                 if (a.isDestroyed() || a.isFinishing()) return;
                 AlertDialog.Builder dialog=new AlertDialog.Builder(a).setTitle(show("Архив")).setNegativeButton(show("Закрыть"),null);
                 dialog.setPositiveButton(UiLanguage.english()?"Move all from head unit to USB":"Переместить всё с ГУ на USB",
-                        (d,i)->moveAll(a));
+                        (d,i)->moveAll(a,false,null));
+                dialog.setNeutralButton("USB → ГУ",(d,i)->confirmImport(a,null));
                 if (files.isEmpty()) dialog.setMessage(show("Завершённых роликов пока нет."));
                 else dialog.setItems(labels,(d,i) -> {
                     SavedClip clip=files.get(i);
-                    if (!clip.local(store)) { selectExport(a,clip); return; }
+                    if (!clip.local(store)) {
+                        new AlertDialog.Builder(a).setTitle(labels[i])
+                            .setPositiveButton("USB → ГУ",(x,k)->confirmImport(a,clip.name))
+                            .setNeutralButton(show("Сохранить как…"),(x,k)->selectExport(a,clip))
+                            .setNegativeButton(show("Отмена"),null).show();
+                        return;
+                    }
                     new AlertDialog.Builder(a).setTitle(labels[i])
                         .setMessage(show("Оригинал в ГУ будет удалён после проверки копии на USB.")+"\n"+clip.name)
                         .setPositiveButton(show("Перенести на USB"),(dialog1,which) -> {
@@ -198,9 +205,16 @@ final class RecorderDialogs {
             });
         },"List clips").start();
     }
-    private static void moveAll(Activity a) {
-        ArchiveService.Batch job;
-        try { job=ArchiveService.transferAll(a); }
+    private static void confirmImport(Activity a,String only) {
+        new AlertDialog.Builder(a).setTitle("USB → ГУ")
+            .setMessage((only==null?"Переместить все завершённые ролики":"Переместить "+only)+
+                " в пробные записи ГУ? После проверки SHA-256 оригиналы будут удалены с USB. В ГУ останется минимум 512 МиБ свободного места.")
+            .setNegativeButton(show("Отмена"),null)
+            .setPositiveButton("Переместить",(d,i)->moveAll(a,true,only)).show();
+    }
+    private static void moveAll(Activity a,boolean reverse,String only) {
+        ManualTransfer job;
+        try { job=ArchiveService.transferAll(a,reverse,only); }
         catch (RuntimeException e) {
             Toast.makeText(a,show("Ошибка переноса · "+HardwareDiagnostics.error(e)),Toast.LENGTH_LONG).show();
             return;
@@ -211,11 +225,13 @@ final class RecorderDialogs {
         int pad=(int)(24*a.getResources().getDisplayMetrics().density);
         box.setPadding(pad,pad,pad,pad);
         TextView text=new TextView(a);
+        text.setTextSize(16);
         ProgressBar bar=new ProgressBar(a,null,android.R.attr.progressBarStyleHorizontal);
         bar.setMax(100);
         box.addView(text);
         box.addView(bar);
-        AlertDialog dialog=new AlertDialog.Builder(a).setTitle(show("Перенос на USB")).setView(box)
+        AlertDialog dialog=new AlertDialog.Builder(a).setTitle(job.reverse?"USB → ГУ":"ГУ → USB").setView(box)
+                .setNeutralButton("Остановить",(d,i)->job.cancelled=true)
                 .setNegativeButton(en?"Hide":"Скрыть",null).show();
         new Runnable(){
             public void run(){
@@ -223,10 +239,12 @@ final class RecorderDialogs {
                 String result=job.result;
                 bar.setIndeterminate(job.total==0 && result==null);
                 bar.setProgress(job.percent);
-                String count=(en?"Verified files: ":"Проверено файлов · ")+job.done+" / "+job.total;
-                text.setText(result==null?count+" · "+job.percent+"%":count+"\n"+show(result));
-                if(result==null) bar.postDelayed(this,150);
-                else dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setText(show("Закрыть"));
+                text.setText(result==null?job.details():result);
+                if(result==null) bar.postDelayed(this,250);
+                else {
+                    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setVisibility(View.GONE);
+                    dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setText(show("Закрыть"));
+                }
             }
         }.run();
     }

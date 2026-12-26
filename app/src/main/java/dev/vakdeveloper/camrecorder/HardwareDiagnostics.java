@@ -116,6 +116,7 @@ final class HardwareDiagnostics {
         out.append("\nРолик в ГУ · ").append(prefs.getInt("segmentMinutes",5)).append(" мин")
             .append("\nЛимит архива в ГУ · ").append(ClipStore.localLimitGiB(app)).append(" ГиБ")
             .append("\nХранение на USB · ").append(prefs.getInt("days",VideoArchive.DEFAULT_DAYS)).append(" дн.")
+            .append("\nМассовый перенос · ").append(prefs.getString("lastBatch","ещё не запускался"))
             .append("\nПеренос · ").append(prefs.getString("lastArchive","ещё не запускался"))
             .append("\nПоследнее событие · ").append(prefs.getString("lastIncident","нет"));
 

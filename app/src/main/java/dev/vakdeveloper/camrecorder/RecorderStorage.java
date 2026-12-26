@@ -30,6 +30,9 @@ final class RecorderStorage {
     }
 
     static ArchiveDirectory.Direct openRecords(Drive drive) throws IOException {
+        return openRecords(drive,true);
+    }
+    static ArchiveDirectory.Direct openRecords(Drive drive,boolean probeWrite) throws IOException {
         File parent=drive.appFiles!=null?drive.appFiles:drive.expectedFiles;
         if (parent==null) throw new IOException(NO_APP_FOLDER);
         File path=new File(parent,RECORDS);
@@ -42,6 +45,7 @@ final class RecorderStorage {
             throw new IOException("Не удалось подготовить папку приложения на флешке · "+path+
                     " · "+HardwareDiagnostics.error(e),e);
         }
+        if (!probeWrite) return new ArchiveDirectory.Direct(path,true);
         String probe=probeExisting(path);
         if (!VERIFIED.equals(probe)) throw new IOException(path+" · "+probe);
         return new ArchiveDirectory.Direct(path,true);
@@ -54,6 +58,7 @@ final class RecorderStorage {
     static final class Drive {
         final String name;
         final String packageName;
+        String volumeId;
         final File root;
         final File expectedFiles;
         File appFiles;
@@ -138,6 +143,7 @@ final class RecorderStorage {
                 File root=null;
                 try { root=rootOf(sm,v); } catch (RuntimeException ignored) { }
                 Drive drive=new Drive(v.getDescription(c),root,c.getPackageName());
+                drive.volumeId=v.getUuid()!=null?v.getUuid():(root==null?null:root.getAbsolutePath());
                 out.add(drive);
                 for (File dir:appDirs) {
                     if (belongs(sm,v,root,dir) && Files.isDirectory(dir.toPath(),LinkOption.NOFOLLOW_LINKS)) {
