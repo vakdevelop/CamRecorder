@@ -21,6 +21,28 @@ public final class RecordingService extends Service {
     private CameraInputs cameras;
     private H9Camera h9;
     private GwmIgnition ignition;
+    private GpsOverlay gps;
+
+    void refreshGps() { worker.post(this::configureGps); }
+    private void configureGps() {
+        if (canvas==null) return;
+        if (gps!=null) gps.close();
+        boolean enabled=getSharedPreferences("recorder",MODE_PRIVATE).getBoolean(GpsOverlay.KEY,true)
+                && !((RecorderApp)getApplication()).accessProbe();
+        gps=enabled ? new GpsOverlay() : null;
+        canvas.setGps(gps);
+        if (gps==null || !GpsOverlay.allowed(this)) return;
+        if (!checking && Build.VERSION.SDK_INT>=29) {
+            try {
+                startForeground(1,notice(status),android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA |
+                        android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
+            } catch (RuntimeException e) {
+                Log.w("CamRecorder","GPS service unavailable",e);
+                return;
+            }
+        }
+        gps.start(this);
+    }
     private GwmIgnition.Listener currentListener;
     private volatile boolean automatic;
     private final BroadcastReceiver shutdown=new BroadcastReceiver() {
@@ -147,7 +169,9 @@ public final class RecordingService extends Service {
             if (!active) {
                 automatic=BootReceiver.enabled(this);
                 status=automatic?"Подключение GWM Adapter…":"Подключение камер…";
-                startForeground(1,notice(status));
+                if (Build.VERSION.SDK_INT>=29)
+                    startForeground(1,notice(status),android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA);
+                else startForeground(1,notice(status));
                 active=true;
                 AppUpdates.backgroundStart(this);
                 worker.post(() -> arm(request));
@@ -291,6 +315,7 @@ public final class RecordingService extends Service {
             canvas=new VideoCanvas();
             canvas.open(encoder==null?null:encoder.input(),videoSize.getWidth(),videoSize.getHeight(),
                     prefs.getBoolean("stamp",true),prefs.getBoolean("warp",false),prefs.getBoolean("directions",true));
+            configureGps();
             List<Surface> inputs=canvas.inputs(sizes,worker,h9);
             canvas.preview(preview);
             if (h9==null) {
@@ -441,6 +466,7 @@ public final class RecordingService extends Service {
         waitingUsb=false;
         currentStart=null;
         recording=false;
+        if (gps!=null) { gps.close(); gps=null; }
         // Release the vehicle cameras before waiting for pending USB writes.
         if (cameras!=null) RecorderApp.stage(this,"Отключение камер");
         try { if (cameras!=null) cameras.close(); } catch (RuntimeException e) { Log.w("CamRecorder","Camera close",e); }

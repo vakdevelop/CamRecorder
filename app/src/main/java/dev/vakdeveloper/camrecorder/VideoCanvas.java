@@ -42,6 +42,13 @@ final class VideoCanvas {
     private EGLConfig config;
     private EGLSurface record = EGL14.EGL_NO_SURFACE, preview = EGL14.EGL_NO_SURFACE;
     private int video, label, labelTex, width, height;
+    private GpsOverlay gps;
+    private Bitmap gpsBitmap;
+    private Canvas gpsCanvas;
+    private int gpsTex;
+    private String lastGps;
+    void setGps(GpsOverlay gps) { this.gps=gps; }
+
     private Bitmap labelBitmap;
     private Canvas labelCanvas;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -132,8 +139,8 @@ final class VideoCanvas {
             label=program(LABEL); labelTex=texture(GLES20.GL_TEXTURE_2D);
             labelBitmap=Bitmap.createBitmap(355,40,Bitmap.Config.ARGB_8888);
             labelCanvas=new Canvas(labelBitmap);
-            paint.setTypeface(Typeface.MONOSPACE); paint.setTextSize(27); paint.setColor(Color.WHITE);
         }
+        paint.setTypeface(Typeface.MONOSPACE); paint.setTextSize(27); paint.setColor(Color.WHITE);
     }
     private EGLSurface window(Surface surface) {
         EGLSurface win=EGL14.eglCreateWindowSurface(display,config,surface,new int[]{EGL14.EGL_NONE},0);
@@ -203,6 +210,7 @@ final class VideoCanvas {
         if (!fresh || !complete) return false;
         long start=System.nanoTime();
         if (stamp) updateStamp();
+        if (gps!=null) updateGps();
         if (encoding) {
             draw(width,height,recordDirections);
             timing.draw.since(start);
@@ -259,6 +267,23 @@ final class VideoCanvas {
         bitmap.recycle();
     }
 
+    private void updateGps() {
+        String text=gps.text();
+        if (text.equals(lastGps)) return;
+        if (gpsBitmap==null) {
+            if (label==0) label=program(LABEL);
+            gpsTex=texture(GLES20.GL_TEXTURE_2D);
+            int pixels=(int)Math.ceil(paint.measureText("GPS  -90.000000  -180.000000"))+24;
+            gpsBitmap=Bitmap.createBitmap(pixels,40,Bitmap.Config.ARGB_8888);
+            gpsCanvas=new Canvas(gpsBitmap);
+        }
+        gpsBitmap.eraseColor(0xb0202728);
+        gpsCanvas.drawText(text,12,29,paint);
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,gpsTex);
+        GLUtils.texImage2D(GLES20.GL_TEXTURE_2D,0,gpsBitmap,0);
+        lastGps=text;
+    }
+
     private void updateStamp() {
         long epoch=System.currentTimeMillis()/1000;
         if (epoch==lastLabel) return;
@@ -307,13 +332,23 @@ final class VideoCanvas {
                 use(video);
             }
         }
-        if (stamp) {
-            use(label); int lw=Math.max(1,w*16/100);
-            GLES20.glViewport(w/100,h/60,lw,Math.max(1,lw*40/355));
-            GLES20.glEnable(GLES20.GL_BLEND); GLES20.glBlendFunc(GLES20.GL_ONE,GLES20.GL_ONE_MINUS_SRC_ALPHA);
-            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,labelTex); GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP,0,4);
+        if (stamp || gps!=null) {
+            use(label);
+            int lw=Math.max(1,w*16/100), lh=Math.max(1,lw*40/355);
+            GLES20.glEnable(GLES20.GL_BLEND);
+            GLES20.glBlendFunc(GLES20.GL_ONE,GLES20.GL_ONE_MINUS_SRC_ALPHA);
+            if (stamp) drawLabel(labelTex,w/100,h/60,lw,lh);
+            if (gps!=null) {
+                int gw=Math.max(1,lw*gpsBitmap.getWidth()/355);
+                drawLabel(gpsTex,w-w/100-gw,h/60,gw,lh);
+            }
             GLES20.glDisable(GLES20.GL_BLEND);
         }
+    }
+    private void drawLabel(int texture,int x,int y,int w,int h) {
+        GLES20.glViewport(x,y,w,h);
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,texture);
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP,0,4);
     }
     void close() {
         for (Channel c:channels) {
@@ -327,6 +362,7 @@ final class VideoCanvas {
             if (context!=EGL14.EGL_NO_CONTEXT) EGL14.eglDestroyContext(display,context);
             EGL14.eglReleaseThread(); EGL14.eglTerminate(display);
         }
+        if (gpsBitmap!=null) gpsBitmap.recycle();
         if (labelBitmap!=null) labelBitmap.recycle();
     }
 }
