@@ -1,5 +1,13 @@
 [
   {
+    "versionName": "1.3.0-beta.1",
+    "versionCode": 33,
+    "apkUrl": "https://github.com/vakdevelop/CamRecorder/releases/download/v1.3.0-beta.1/CamRecorder-1.3.0-beta.1.apk",
+    "sha256": "99352a77eff4995958c4f1d18b104f1c51e83154371c8090d71ead36527609e9",
+    "ru": "Координаты GPS отображаются в правом нижнем углу видео с шестью знаками после запятой. Подпись включена по умолчанию и отключается отдельно от даты и времени. Без доступа к точному местоположению или после 10 секунд без новых измерений отображаются прочерки. В диагностике появился раздел GPS. Точные координаты в TXT не сохраняются.",
+    "en": "GPS coordinates appear in the lower right of the video with six decimal places. The overlay is on by default and can be turned off independently of the timestamp. Dashes appear without precise location access or after 10 seconds without a new fix. GPS diagnostics exclude exact coordinates from TXT reports."
+  },
+  {
     "versionName": "1.2.0-beta.11",
     "versionCode": 32,
     "apkUrl": "https://github.com/vakdevelop/CamRecorder/releases/download/v1.2.0-beta.11/CamRecorder-1.2.0-beta.11.apk",
