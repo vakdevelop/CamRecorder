@@ -140,6 +140,7 @@ final class RecorderDialogs {
                 if (canChangeMode) edit.putBoolean("boot",boot.isChecked()).putBoolean("gwmAuto",auto.isChecked());
                 boolean wasEnabled=prefs(a).getBoolean("checkUpdates",true);
                 edit.apply();
+                a.applyWarp();
                 if (speedWasEnabled!=speed.isChecked()) a.applySpeed();
                 if (gpsWasEnabled!=gps.isChecked()) a.applyGps(true);
                 if (wasEnabled!=updates.isChecked()) AppUpdates.auto(a);

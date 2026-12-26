@@ -140,6 +140,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         recreate();
     }
 
+    void applyWarp() { if (service!=null) service.refreshWarp(); }
     void applySpeed() {
         if (service!=null) service.refreshSpeed();
     }

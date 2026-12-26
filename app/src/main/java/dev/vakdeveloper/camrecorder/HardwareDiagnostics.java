@@ -118,6 +118,13 @@ final class HardwareDiagnostics {
         screens(app,window,out);
         if (!((RecorderApp)app.getApplicationContext()).accessProbe()) {
             boolean en=UiLanguage.english();
+            Boolean applied=((RecorderApp)app).activeWarp;
+            out.append(en?"\n\nFISHEYE CORRECTION":"\n\nКОРРЕКЦИЯ РЫБЬЕГО ГЛАЗА")
+               .append(en?"\nSetting — ":"\nНастройка — ")
+               .append(prefs.getBoolean("warp",false)?(en?"on":"включена"):(en?"off":"выключена"))
+               .append(en?"\nCurrent stream — ":"\nТекущий поток — ")
+               .append(applied==null?(en?"inactive":"не запущен"):
+                       applied?(en?"corrected":"с коррекцией"):(en?"original":"без коррекции"));
             out.append(en?"\n\nVEHICLE SPEED":"\n\nСКОРОСТЬ АВТОМОБИЛЯ");
             GwmSpeed speed=((RecorderApp)app).lastSpeed;
             if (!prefs.getBoolean(GwmSpeed.KEY,true)) out.append(en?"\nOverlay off":"\nПодпись выключена");

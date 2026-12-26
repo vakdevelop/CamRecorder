@@ -10,6 +10,7 @@ import android.util.Log;
 import java.io.*;
 
 public class RecorderApp extends Application {
+    volatile Boolean activeWarp;
     volatile GwmSpeed lastSpeed;
     volatile GpsOverlay lastGps;
     boolean accessProbe() { return false; }

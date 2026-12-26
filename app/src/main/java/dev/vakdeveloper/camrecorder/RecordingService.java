@@ -23,6 +23,12 @@ public final class RecordingService extends Service {
     private GwmIgnition ignition;
     private GpsOverlay gps;
     private GwmSpeed speed;
+    void refreshWarp() { worker.post(this::configureWarp); }
+    private void configureWarp() {
+        if (canvas==null) return;
+        boolean enabled=getSharedPreferences("recorder",MODE_PRIVATE).getBoolean("warp",false);
+        ((RecorderApp)getApplication()).activeWarp=canvas.setWarp(enabled);
+    }
     void refreshSpeed() { worker.post(this::configureSpeed); }
     private void configureSpeed() {
         if (canvas==null) return;
@@ -328,10 +334,11 @@ public final class RecordingService extends Service {
             }
             canvas=new VideoCanvas();
             canvas.open(encoder==null?null:encoder.input(),videoSize.getWidth(),videoSize.getHeight(),
-                    prefs.getBoolean("stamp",true),prefs.getBoolean("warp",false),prefs.getBoolean("directions",true));
+                    prefs.getBoolean("stamp",true),prefs.getBoolean("directions",true));
             configureSpeed();
             configureGps();
             List<Surface> inputs=canvas.inputs(sizes,worker,h9);
+            configureWarp();
             canvas.preview(preview);
             if (h9==null) {
                 cameras=new CameraInputs(this,worker,reason -> captureFailure(reason));
@@ -489,6 +496,7 @@ public final class RecordingService extends Service {
         cameras=null;
         try { if (canvas!=null) canvas.close(); } catch (RuntimeException e) { Log.w("CamRecorder","EGL close",e); }
         canvas=null;
+        ((RecorderApp)getApplication()).activeWarp=null;
         if (h9!=null) {
             try { h9.close(); } catch (RuntimeException | LinkageError e) { result+=" · QCarCam · "+HardwareDiagnostics.error(e); }
             h9=null;

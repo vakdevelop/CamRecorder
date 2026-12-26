@@ -15,15 +15,25 @@ final class VideoCanvas {
     private static final int OES = GLES11Ext.GL_TEXTURE_EXTERNAL_OES;
     private static final String VERT =
         "attribute vec2 pos; attribute vec2 uv; varying vec2 p; void main(){p=uv;gl_Position=vec4(pos,0.,1.);}";
+    // Inverse mapping from a perspective view to an approximately equidistant H9 lens.
+    // Measure radius in units of half the sensor width, not independently on each axis.
+    private static final String LENS =
+        "uniform float lensAspect;" +
+        "vec2 lens(vec2 uv){" +
+        " if(lensAspect==0.0) return uv;" +
+        " vec2 r=2.0*uv-1.0;" +
+        " float radius=max(length(r*vec2(1.0,lensAspect)),0.00001);" +
+        " return 0.5+0.5*r*(0.64*atan(1.65*radius)/radius);" +
+        "}";
     private static final String VIDEO =
-        "#extension GL_OES_EGL_image_external : require\nprecision mediump float; varying vec2 p; uniform samplerExternalOES tex; uniform mat4 matrix; uniform float warp;" +
-        "void main(){vec2 r=2.*p-1.; vec2 q=0.5+0.5*r*(1.+warp)/(1.+warp*dot(r,r));gl_FragColor=texture2D(tex,(matrix*vec4(q,0.,1.)).xy);}";
+        "#extension GL_OES_EGL_image_external : require\nprecision highp float; varying vec2 p; uniform samplerExternalOES tex; uniform mat4 matrix;" + LENS +
+        "void main(){vec2 q=lens(p);gl_FragColor=texture2D(tex,(matrix*vec4(q,0.,1.)).xy);}";
     private static final String LABEL =
         "precision mediump float; varying vec2 p; uniform sampler2D tex; void main(){gl_FragColor=texture2D(tex,vec2(p.x,1.-p.y));}";
     private static final String NATIVE_VIDEO =
-        "precision highp float; varying vec2 p; uniform sampler2D tex; uniform float warp;" +
+        "precision highp float; varying vec2 p; uniform sampler2D tex;" + LENS +
         "uniform int mode; uniform vec2 frameSize;" +
-        "void main(){vec2 r=2.*p-1.; vec2 q=0.5+0.5*r*(1.+warp)/(1.+warp*dot(r,r));" +
+        "void main(){vec2 q=lens(p);" +
         "q.y=1.-q.y; if(any(lessThan(q,vec2(0.)))||any(greaterThan(q,vec2(1.)))){gl_FragColor=vec4(0.,0.,0.,1.);return;}" +
         "vec4 raw=texture2D(tex,q); if(mode==0){gl_FragColor=raw;return;}" +
         "vec2 px=min(floor(q*frameSize),frameSize-1.); float y; vec2 uv;" +
@@ -55,6 +65,11 @@ final class VideoCanvas {
     private final SimpleDateFormat date = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT);
     private long lastLabel = -1;
     private boolean warp, stamp, recordDirections;
+
+    boolean setWarp(boolean enabled) {
+        warp=enabled && channels.size()==4;
+        return warp;
+    }
     private int[] directions;
     // Map H9 inputs to screen cells, keeping each input paired with its pixel format.
     private static final int[] CELL = {2,1,0,3};
@@ -117,9 +132,9 @@ final class VideoCanvas {
         GLES20.glTexParameteri(type,GLES20.GL_TEXTURE_WRAP_T,GLES20.GL_CLAMP_TO_EDGE);
         return id[0];
     }
-    void open(Surface encoder, int w, int h, boolean stamp, boolean warp, boolean recordDirections) {
+    void open(Surface encoder, int w, int h, boolean stamp, boolean recordDirections) {
         this.recordDirections=recordDirections;
-        width=w; height=h; this.stamp=stamp; this.warp=warp; encoding=encoder!=null;
+        width=w; height=h; this.stamp=stamp; encoding=encoder!=null;
         display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY);
         int[] val=new int[2];
         check(EGL14.eglInitialize(display,val,0,val,1),"eglInitialize");
@@ -337,7 +352,8 @@ final class VideoCanvas {
                 GLES20.glUniform1i(GLES20.glGetUniformLocation(video,"mode"),h9.pixelMode(i));
                 GLES20.glUniform2f(GLES20.glGetUniformLocation(video,"frameSize"),c.size.getWidth(),c.size.getHeight());
             }
-            GLES20.glUniform1f(GLES20.glGetUniformLocation(video,"warp"),warp && n==4 ? 0.22f:0f);
+            GLES20.glUniform1f(GLES20.glGetUniformLocation(video,"lensAspect"),
+                    warp ? (float)c.size.getHeight()/c.size.getWidth() : 0f);
             GLES20.glBindTexture(h9==null?OES:GLES20.GL_TEXTURE_2D,c.tex);
             GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP,0,4);
             if (directions!=null && showDirections) {
