@@ -1,10 +1,10 @@
 {
-  "versionName": "1.2.0-beta.11",
-  "versionCode": 32,
-  "apkUrl": "https://github.com/vakdevelop/CamRecorder/releases/download/v1.2.0-beta.11/CamRecorder-1.2.0-beta.11.apk",
-  "sha256": "1a1be1a4fac8f02dc1f4169eb4132b7d95a83349114a7dd6fb0ef9ff33d1fbba",
+  "versionName": "1.2.0",
+  "versionCode": 33,
+  "apkUrl": "https://github.com/vakdevelop/CamRecorder/releases/download/v1.2.0/CamRecorder-1.2.0.apk",
+  "sha256": "da249528b8e10c16e1f5ae17dcf748e688c918074420a5db4f4815f95bcac232",
   "changelog": {
-    "en": "Ignition-based recording now uses GWM Adapter only. Removed the Android Automotive and Record in Park options and the Android Automotive diagnostic check.",
-    "ru": "Автозапись по зажиганию теперь работает только через GWM Adapter. Из настроек убраны Android Automotive и запись в режиме P. Диагностика больше не опрашивает Android Automotive."
+    "en": "Move clips between the head unit and USB in bulk with copy verification, or clear the local archive. Added background update checks and display diagnostics, improved buttons, and switched ignition-based recording to GWM Adapter only.",
+    "ru": "В архиве доступны массовый перенос роликов между ГУ и USB с проверкой копий и очистка памяти ГУ. Обновления проверяются в фоне. Улучшены кнопки и диагностика экранов. Для автозаписи по зажиганию используется только GWM Adapter."
   }
 }

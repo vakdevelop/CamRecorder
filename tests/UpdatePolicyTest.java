@@ -26,6 +26,10 @@ public class UpdatePolicyTest {
         if (!UpdatePolicy.selectable(32,32,"1.1.0-beta.1") ||
             UpdatePolicy.selectable(32,31,"1.1.0-beta.1") ||
             UpdatePolicy.selectable(32,32,"1.1.0")) throw new AssertionError();
+        if (!accepts(32,"1.1.0",33,"1.2.0",false) ||
+            !accepts(32,"1.2.0-beta.11",33,"1.2.0",false) ||
+            accepts(33,"1.2.0",32,"1.2.0-beta.11",true) ||
+            accepts(33,"1.2.0",33,"1.2.0",false)) throw new AssertionError("1.2.0 stable");
         System.out.println("UpdatePolicy OK");
     }
 }
