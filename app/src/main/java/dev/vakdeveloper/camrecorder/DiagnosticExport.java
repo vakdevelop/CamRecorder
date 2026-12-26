@@ -58,7 +58,7 @@ final class DiagnosticExport {
                 }
                 a.runOnUiThread(() -> {
                     if (a.isFinishing() || a.isDestroyed()) return;
-                    new AlertDialog.Builder(a).setTitle(UiLanguage.show("Выберите накопитель"))
+                    new RecorderDialogBuilder(a).setTitle(UiLanguage.show("Выберите накопитель"))
                         .setItems(labels,(dialog,i) -> new Thread(() -> writeDrive(a,drives.get(i),report,done),"Save USB report").start())
                         .setOnCancelListener(dialog -> done.accept(null))
                         .setNegativeButton(UiLanguage.show("Отмена"),(dialog,i) -> done.accept(null)).show();

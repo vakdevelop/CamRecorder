@@ -51,7 +51,7 @@ final class RecorderDialogs {
         String title=en?"Update channel":"Канал обновлений";
         Runnable refreshChannel=()->channel.setText(title+" · "+choices[prefs(a).getBoolean("beta",false)?1:0]);
         refreshChannel.run();
-        channel.setOnClickListener(v -> new AlertDialog.Builder(a).setTitle(title)
+        channel.setOnClickListener(v -> new RecorderDialogBuilder(a).setTitle(title)
             .setSingleChoiceItems(choices,prefs(a).getBoolean("beta",false)?1:0,(dialog,index)->{
                 prefs(a).edit().putBoolean("beta",index==1).apply();
                 refreshChannel.run();
@@ -113,7 +113,7 @@ final class RecorderDialogs {
             usb.setOnClickListener(view -> a.chooseUsb(null));
             box.addView(usb);
         }
-        new AlertDialog.Builder(a).setTitle(show("Настройки записи")).setView(scroll).setNegativeButton(show("Отмена"),null)
+        new RecorderDialogBuilder(a).setTitle(show("Настройки записи")).setView(scroll).setNegativeButton(show("Отмена"),null)
             .setPositiveButton(show("Применить"),(d,i) -> {
                 SharedPreferences.Editor edit=prefs(a).edit().putBoolean("checkUpdates",updates.isChecked())
                     .putInt("days",(Integer)days.getSelectedItem()).putBoolean("stamp",stamp.isChecked())
@@ -176,7 +176,7 @@ final class RecorderDialogs {
             }
             a.runOnUiThread(() -> {
                 if (a.isDestroyed() || a.isFinishing()) return;
-                AlertDialog.Builder dialog=new AlertDialog.Builder(a).setTitle(show("Архив")).setNegativeButton(show("Закрыть"),null);
+                AlertDialog.Builder dialog=new RecorderDialogBuilder(a).setTitle(show("Архив")).setNegativeButton(show("Закрыть"),null);
                 dialog.setPositiveButton(UiLanguage.english()?"Move all from head unit to USB":"Переместить всё с ГУ на USB",
                         (d,i)->moveAll(a,false,null));
                 dialog.setNeutralButton("USB → ГУ",(d,i)->confirmImport(a,null));
@@ -184,13 +184,13 @@ final class RecorderDialogs {
                 else dialog.setItems(labels,(d,i) -> {
                     SavedClip clip=files.get(i);
                     if (!clip.local(store)) {
-                        new AlertDialog.Builder(a).setTitle(labels[i])
+                        new RecorderDialogBuilder(a).setTitle(labels[i])
                             .setPositiveButton("USB → ГУ",(x,k)->confirmImport(a,clip.name))
                             .setNeutralButton(show("Сохранить как…"),(x,k)->selectExport(a,clip))
                             .setNegativeButton(show("Отмена"),null).show();
                         return;
                     }
-                    new AlertDialog.Builder(a).setTitle(labels[i])
+                    new RecorderDialogBuilder(a).setTitle(labels[i])
                         .setMessage(show("Оригинал в ГУ будет удалён после проверки копии на USB.")+"\n"+clip.name)
                         .setPositiveButton(show("Перенести на USB"),(dialog1,which) -> {
                             try { ArchiveService.transfer(a,clip.name,clip.sample(store)); }
@@ -206,7 +206,7 @@ final class RecorderDialogs {
         },"List clips").start();
     }
     private static void confirmImport(Activity a,String only) {
-        new AlertDialog.Builder(a).setTitle("USB → ГУ")
+        new RecorderDialogBuilder(a).setTitle("USB → ГУ")
             .setMessage((only==null?"Переместить все завершённые ролики":"Переместить "+only)+
                 " в пробные записи ГУ? После проверки SHA-256 оригиналы будут удалены с USB. В ГУ останется минимум 512 МиБ свободного места.")
             .setNegativeButton(show("Отмена"),null)
@@ -225,12 +225,15 @@ final class RecorderDialogs {
         int pad=(int)(24*a.getResources().getDisplayMetrics().density);
         box.setPadding(pad,pad,pad,pad);
         TextView text=new TextView(a);
-        text.setTextSize(16);
+        text.setBackgroundColor(0xff192638);
+        text.setTextColor(0xffffffff);
+        text.setPadding(pad/2,pad/2,pad/2,pad/2);
+        text.setTextSize(17);
         ProgressBar bar=new ProgressBar(a,null,android.R.attr.progressBarStyleHorizontal);
         bar.setMax(100);
         box.addView(text);
         box.addView(bar);
-        AlertDialog dialog=new AlertDialog.Builder(a).setTitle(job.reverse?"USB → ГУ":"ГУ → USB").setView(box)
+        AlertDialog dialog=new RecorderDialogBuilder(a).setTitle(job.reverse?"USB → ГУ":"ГУ → USB").setView(box)
                 .setNeutralButton("Остановить",(d,i)->job.cancelled=true)
                 .setNegativeButton(en?"Hide":"Скрыть",null).show();
         new Runnable(){

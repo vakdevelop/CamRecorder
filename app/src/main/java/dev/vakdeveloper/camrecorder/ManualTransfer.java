@@ -15,7 +15,7 @@ final class ManualTransfer {
     volatile boolean cancelled;
     volatile String stage="Ожидание фоновой операции",result,current="";
     volatile int total,done,failed,percent,attempts;
-    volatile long bytes,completed,active,start,elapsed;
+    volatile long bytes,completed,active,start,elapsed,lastProgress,skipped;
     private String lastError="";
     ManualTransfer(boolean reverse,String only) { this.reverse=reverse; this.only=only; }
 
@@ -74,16 +74,18 @@ final class ManualTransfer {
                     stage="Копирование"+suffix;
                     VideoArchive archive=VideoArchive.forDestination(source.getParentFile(),
                         new ArchiveDirectory.Direct(dest,true),7,LocalDateTime.now(),s->{});
-                    start=System.nanoTime();
+                    start=lastProgress=System.nanoTime();
                     try {
                         archive.moveOne(source,(d,t,b,e)->{
                             if(cancelled) throw new java.util.concurrent.CancellationException();
+                            lastProgress=System.nanoTime();
                             active=b;
-                            if(b>size && stage.startsWith("Копирование")) stage="Проверка SHA-256"+suffix;
+                            if(b==size) stage="Завершение копирования"+suffix;
+                            else if(b>size && !stage.startsWith("Проверка")) stage="Проверка SHA-256"+suffix;
                             updatePercent();
                         },()->!cancelled && v.present());
-                    } finally {
                         elapsed+=System.nanoTime()-start;
+                    } finally {
                         start=0;
                     }
                     completed+=2*size;
@@ -101,7 +103,7 @@ final class ManualTransfer {
                         v.pause(1200);
                         continue;
                     }
-                    if(n==4) { failed++; break; }
+                    if(n==4) { failed++; skipped+=size; break; }
                     stage="Повтор "+(n+1)+"/4 · "+error.getMessage();
                     v.pause(1000L<<(n++-1));
                 }
@@ -117,13 +119,21 @@ final class ManualTransfer {
         percent=done==total?100:(int)Math.min(99,100*(completed+active)/Math.max(1,2*bytes));
     }
 
+    String estimate(long now) {
+        if(start==0) return "";
+        if(now-lastProgress>=3_000_000_000L) return "\nОжидание накопителя…";
+        // One sample includes the complete write, sync, reopen and verification.
+        long copied=completed/2, nanos=elapsed;
+        if(copied==0 || nanos<=0) return "\nОценка после первого ролика";
+        double rate=copied*1e9/nanos;
+        long left=Math.max(0,bytes-skipped-copied-active/2);
+        long seconds=Math.max(1,(long)Math.ceil(left/rate));
+        return String.format(Locale.ROOT,"\nВ среднем %.1f МиБ/с · осталось ≈ %d:%02d",
+                rate/1048576,seconds/60,seconds%60);
+    }
+
     String details() {
-        long since=start;
-        double sec=(elapsed+(since==0?0:System.nanoTime()-since))/1e9;
-        long work=completed+active;
-        String speed=since==0 || sec<0.25 || work==0?"":String.format(Locale.ROOT,
-            "\n%.1f МиБ/с · осталось ≈ %d с",work/sec/1048576,(int)Math.ceil((2*bytes-work)*sec/work));
         return stage+(total==0?"":String.format(Locale.ROOT,"\n%d из %d · %.1f МиБ · %d%% · ошибок %d",
-            done,total,bytes/1048576.0,percent,failed))+"\n"+current+speed;
+            done,total,bytes/1048576.0,percent,failed))+"\n"+current+estimate(System.nanoTime());
     }
 }

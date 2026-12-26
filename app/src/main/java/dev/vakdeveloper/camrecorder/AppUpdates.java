@@ -84,7 +84,7 @@ public final class AppUpdates extends Activity {
                         return;
                     }
                     if(!manual && name.equals(p.getString("skippedVersion."+branch,""))) return;
-                    new AlertDialog.Builder(a).setTitle("CamRecorder "+version(a)+" → "+name)
+                    new RecorderDialogBuilder(a).setTitle("CamRecorder "+version(a)+" → "+name)
                         .setMessage(notes).setPositiveButton(tr("Обновить","Update"),(d,i)->download(a,name,code,url,hash,beta,false))
                         .setNegativeButton(tr("Позже","Later"),null)
                         .setNeutralButton(tr("Пропустить","Skip"),(d,i)->p.edit().putString("skippedVersion."+branch,name).apply()).show();
@@ -122,7 +122,7 @@ public final class AppUpdates extends Activity {
                 }
                 a.runOnUiThread(()->{
                     if(!alive(a)||!a.foreground)return;
-                    new AlertDialog.Builder(a).setTitle(tr("Тестовые релизы","Test releases"))
+                    new RecorderDialogBuilder(a).setTitle(tr("Тестовые релизы","Test releases"))
                         .setItems(labels,(d,i)->{
                             JSONObject item=list.optJSONObject(i);
                             String name=item.optString("versionName");
@@ -131,7 +131,7 @@ public final class AppUpdates extends Activity {
                                 toast(a,tr("Слишком старый номер сборки","Older build code"));
                                 return;
                             }
-                            new AlertDialog.Builder(a).setTitle(labels[i])
+                            new RecorderDialogBuilder(a).setTitle(labels[i])
                                 .setMessage(item.optString(UiLanguage.english()?"en":"ru")+"\n\n"+
                                     tr("Перейти на тестовый канал и установить эту версию?","Switch to beta and install this version?"))
                                 .setNegativeButton(android.R.string.cancel,null)

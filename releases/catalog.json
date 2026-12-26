@@ -1,5 +1,13 @@
 [
   {
+    "versionName": "1.2.0-beta.4",
+    "versionCode": 32,
+    "apkUrl": "https://github.com/vakdevelop/CamRecorder/releases/download/v1.2.0-beta.4/CamRecorder-1.2.0-beta.4.apk",
+    "sha256": "36263166d49424928a9846e17566183eb28468c40182c3a2ba453a36de5f017f",
+    "ru": "Кнопки в диалогах разделены отступами и выделены цветом. Прогноз времени переноса появляется после проверки первого ролика. При задержке отображается «Ожидание накопителя…».",
+    "en": "Separated dialog buttons, improved contrast and transfer estimates based on verified clips. Added a storage wait indicator."
+  },
+  {
     "versionName": "1.2.0-beta.3",
     "versionCode": 32,
     "apkUrl": "https://github.com/vakdevelop/CamRecorder/releases/download/v1.2.0-beta.3/CamRecorder-1.2.0-beta.3.apk",

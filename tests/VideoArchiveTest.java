@@ -206,6 +206,15 @@ public final class VideoArchiveTest {
         selectedTransfer(root);
         batch(root);
         manual(root);
+        ManualTransfer eta=new ManualTransfer(false,null);
+        eta.start=eta.lastProgress=1;
+        eta.bytes=300L<<20;
+        eta.completed=200L<<20;
+        eta.elapsed=10_000_000_000L;
+        check(eta.estimate(1).endsWith("0:20") && eta.estimate(2_000_000_000L).endsWith("0:20"),"stable estimate");
+        check(eta.estimate(4_000_000_000L).contains("Ожидание"),"stall");
+        eta.active=100L<<20;
+        check(eta.estimate(1).endsWith("0:15"),"progress estimate");
         localRotation(root);
         usbRotation(root);
         File gu = Files.createDirectory(root.resolve("local")).toFile();
