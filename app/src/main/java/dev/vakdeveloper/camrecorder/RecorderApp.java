@@ -10,6 +10,7 @@ import android.util.Log;
 import java.io.*;
 
 public class RecorderApp extends Application {
+    volatile GpsOverlay lastGps;
     boolean accessProbe() { return false; }
     void permissions(android.app.Activity activity) { }
     void inspect(android.os.Handler worker,java.util.function.Consumer<String> finish) {

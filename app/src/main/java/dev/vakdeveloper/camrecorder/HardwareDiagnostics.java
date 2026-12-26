@@ -82,6 +82,31 @@ final class HardwareDiagnostics {
         if(window!=null) out.append(en?"\nCamRecorder content · ":"\nОбласть приложения · ").append(window);
     }
 
+    static String gpsHeading() { return UiLanguage.english()?"GPS COORDINATES":"КООРДИНАТЫ GPS"; }
+
+    private static void gps(RecorderApp app,SharedPreferences prefs,StringBuilder out) {
+        boolean en=UiLanguage.english();
+        boolean enabled=prefs.getBoolean(GpsOverlay.KEY,true);
+        boolean allowed=GpsOverlay.allowed(app);
+        out.append("\n\n").append(gpsHeading())
+           .append(en?"\nOverlay — ":"\nПодпись — ").append(enabled?(en?"on":"включена"):(en?"off":"выключена"))
+           .append(en?"\nPrecise location — ":"\nТочное местоположение — ").append(allowed?(en?"allowed":"разрешено"):(en?"not allowed":"нет разрешения"));
+        String unavailable=null;
+        try {
+            android.location.LocationManager manager=app.getSystemService(android.location.LocationManager.class);
+            out.append(en?"\nGPS provider — ":"\nИсточник GPS — ");
+            if (manager==null || !manager.getAllProviders().contains(android.location.LocationManager.GPS_PROVIDER))
+                unavailable=en?"GPS unavailable":"GPS недоступен";
+            else if (!manager.isProviderEnabled(android.location.LocationManager.GPS_PROVIDER))
+                unavailable=en?"GPS disabled":"GPS выключен";
+            out.append(unavailable==null?(en?"enabled":"включён"):unavailable);
+        } catch (RuntimeException e) { out.append(e.getClass().getSimpleName()); }
+        if (!enabled) return;
+        GpsOverlay gps=app.lastGps;
+        if (gps==null) out.append(en?"\nNo session yet. Start recording and refresh.":"\nИзмерений ещё нет. Запустите запись и обновите отчёт.");
+        else gps.describe(out,en,allowed?unavailable:(en?"no permission":"нет разрешения"));
+    }
+
     private static void describe(Context app, String source, String status, String window, StringBuilder out) {
         SharedPreferences prefs=app.getSharedPreferences("recorder",Context.MODE_PRIVATE);
         out.append("CamRecorder");
@@ -92,6 +117,7 @@ final class HardwareDiagnostics {
            .append("\nИсточник — ").append(source).append("\nСостояние — ").append(status.split("\n",2)[0]);
         screens(app,window,out);
         if (!((RecorderApp)app.getApplicationContext()).accessProbe()) {
+            gps((RecorderApp)app,prefs,out);
             out.append("\n\nЗАЖИГАНИЕ · GWM ADAPTER")
                .append("\nАвтозапись — ").append(BootReceiver.enabled(app)?"включена":"выключена")
                .append("\nGET_DATA — ").append(app.checkSelfPermission(GwmAdapter.GET)==PackageManager.PERMISSION_GRANTED?"выдано":"нет")

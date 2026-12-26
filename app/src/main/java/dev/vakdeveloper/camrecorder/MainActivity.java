@@ -323,7 +323,14 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         String selectedName=options.isEmpty()?"нет доступных источников":options.get(selected).toString();
         HardwareDiagnostics.scan(this,selectedName,service==null?"нет связи с записью":service.status(),report -> {
             if (!dialog.isShowing() || isDestroyed()) return;
-            detail.setText(highlight(show(report)));
+            String screen=show(report);
+            GpsOverlay gps=((RecorderApp)getApplication()).lastGps;
+            if (gps!=null && GpsOverlay.allowed(this)) {
+                String coordinates=gps.currentText();
+                String heading=HardwareDiagnostics.gpsHeading();
+                if (!GpsCaption.MISSING.equals(coordinates)) screen=screen.replace(heading,heading+"\n"+coordinates);
+            }
+            detail.setText(highlight(screen));
             speed.setEnabled(true);
             for (Button b:new Button[]{usb,local,save,copy}) { b.setEnabled(true); b.setAlpha(1); }
             usb.setOnClickListener(v -> export(usb,report,true));

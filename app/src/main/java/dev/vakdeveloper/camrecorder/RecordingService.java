@@ -30,6 +30,7 @@ public final class RecordingService extends Service {
         boolean enabled=getSharedPreferences("recorder",MODE_PRIVATE).getBoolean(GpsOverlay.KEY,true)
                 && !((RecorderApp)getApplication()).accessProbe();
         gps=enabled ? new GpsOverlay() : null;
+        ((RecorderApp)getApplication()).lastGps=gps;
         canvas.setGps(gps);
         if (gps==null || !GpsOverlay.allowed(this)) return;
         if (!checking && Build.VERSION.SDK_INT>=29) {
@@ -37,6 +38,7 @@ public final class RecordingService extends Service {
                 startForeground(1,notice(status),android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA |
                         android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
             } catch (RuntimeException e) {
+                gps.failed(e);
                 Log.w("CamRecorder","GPS service unavailable",e);
                 return;
             }
