@@ -114,7 +114,7 @@ final class RecorderDialogs {
         Spinner mbps=number(a,box,"Битрейт, Мбит/с","mbps",4,2,4,8);
         Spinner fps=number(a,box,"Частота, до кадров/с","fps",20,15,20,25);
         Spinner scale=number(a,box,"Масштаб записи, %","videoScale",100,100,75,50);
-        TextView info=new TextView(a); info.setText(show("При отключении USB кадры остаются в оперативной памяти до 10 с. Затем запись приостанавливается до подключения флешки. Если включён резерв, запись продолжится в ГУ. «Остановить» отменяет ожидание.\n«Происшествие» копирует вчерашние и сегодняшние ролики до нажатия. Копии хранятся до ручного удаления."));
+        TextView info=new TextView(a); info.setText(show("При отключении USB кадры остаются в оперативной памяти до 10 с. Затем запись приостанавливается до подключения флешки. Если включён резерв, запись продолжится в ГУ. «Остановить» отменяет ожидание.\n«Происшествие» копирует вчерашние и сегодняшние ролики до нажатия. Без флешки доступные ролики сохраняются в ГУ. Копии удаляются только в разделе «Происшествия»."));
         if (captureActive) info.append(show("\nДлина ролика и параметры видео применятся при следующем запуске записи. Режим запуска можно изменить после остановки."));
         RecorderStyle.text(info,RecorderStyle.BODY);
         info.setPadding(0,padding/2,0,0); box.addView(info);
@@ -173,7 +173,7 @@ final class RecorderDialogs {
             for (File file : store.completed()) {
                 if(store.internal().equals(file.getParentFile()) || store.samples().equals(file.getParentFile()))
                     local.add(file);
-                all.putIfAbsent(file.getName(), new SavedClip(file.getName(),file.getAbsolutePath(),file.length()));
+                all.putIfAbsent(file.getAbsolutePath(), new SavedClip(file.getName(),file.getAbsolutePath(),file.length()));
             }
             try {
                 UsbFolder usb=UsbFolder.destination(a);
@@ -186,13 +186,14 @@ final class RecorderDialogs {
             }
             List<SavedClip> files=new ArrayList<>(all.values());
             files.sort(Comparator.comparing(SavedClip::protectedClip).reversed()
-                .thenComparing(clip -> clip.name,Comparator.reverseOrder()));
+                .thenComparing(clip -> clip.name,ClipNames.ORDER.reversed()));
             java.time.format.DateTimeFormatter date=java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy  HH:mm:ss");
             String[] labels=new String[files.size()];
             for (int i=0;i<labels.length;i++) {
                 SavedClip clip=files.get(i);
                 String location=clip.sample(store)?"ГУ · пробный":clip.local(store)?"ГУ":"USB";
-                labels[i]=show(location)+"  ·  "+show(clip.protectedClip()?"Защищён  ·  ":"")+date.format(VideoArchive.started(clip.name))+"  ·  "+
+                labels[i]=show(location)+"  ·  "+show(clip.protectedClip()?"Защищён  ·  ":"")+date.format(VideoArchive.started(clip.name))+
+                    (ClipNames.index(clip.name)>1?"  №"+ClipNames.index(clip.name):"")+"  ·  "+
                     String.format(Locale.ROOT,show("%.1f МБ"),clip.size/1048576.0);
             }
             a.runOnUiThread(() -> {
@@ -226,6 +227,7 @@ final class RecorderDialogs {
                 archiveAction(left,en?"USB → HU":"USB → ГУ",dp,()->{dialog.dismiss();confirmImport(a,null);});
                 archiveAction(left,en?"Clear HU":"Очистить ГУ",dp,()->confirmClear(a,dialog,store,local))
                         .setEnabled(!local.isEmpty());
+                archiveAction(left,en?"Incidents":"Происшествия",dp,()->{dialog.dismiss();IncidentDialogs.open(a);});
                 archiveAction(row,show("Закрыть"),dp,dialog::dismiss);
                 list.setOnItemClickListener((parent,view,i,id)->{
                     dialog.dismiss();
@@ -266,8 +268,8 @@ final class RecorderDialogs {
 
     private static void confirmClear(Activity a,AlertDialog archive,ClipStore store,List<File> local){
         boolean en=UiLanguage.english();
-        String message=en?"Permanently delete "+local.size()+" saved clips from the head unit, including protected and test clips? USB and active recordings are unaffected.":
-            "Удалить без возможности восстановления все сохранённые ролики на ГУ ("+local.size()+"), включая защищённые и пробные?\n\nЗаписи на USB и текущая запись останутся.";
+        String message=en?"Permanently delete "+local.size()+" saved clips from the head unit, including test clips? Incident copies, USB and active recordings are unaffected.":
+            "Удалить без возможности восстановления все сохранённые ролики на ГУ ("+local.size()+"), включая пробные?\n\nКопии происшествий в ГУ, записи на USB и текущая запись останутся.";
         new RecorderDialogBuilder(a).setTitle(en?"Clear head unit":"Очистить ГУ")
             .setMessage(message).setNegativeButton(show("Отмена"),null)
             .setPositiveButton(en?"Delete all":"Удалить всё",(d,i)->{
@@ -277,7 +279,12 @@ final class RecorderDialogs {
                 }
                 archive.dismiss();
                 new Thread(()->{
+                    if(VideoArchive.hasIncident(store.internal())) {
+                        a.runOnUiThread(()->Toast.makeText(a,en?"Wait for the incident to be saved":"Дождитесь сохранения происшествия",Toast.LENGTH_LONG).show());
+                        return;
+                    }
                     int count=VideoArchive.clearLocal(store.internal(),store.samples(),local);
+                    ArchiveService.kick(a);
                     a.runOnUiThread(()->{
                         if(a.isFinishing() || a.isDestroyed()) return;
                         Toast.makeText(a,(en?"Deleted ":"Удалено с ГУ · ")+count+(en?" of ":" из ")+local.size(),Toast.LENGTH_LONG).show();

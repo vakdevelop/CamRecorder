@@ -176,12 +176,12 @@ public final class RecordingService extends Service {
             java.time.LocalDateTime at = java.time.LocalDateTime.now();
             worker.post(() -> {
                 try {
-                    VideoArchive.request(store.internal(), at);
-                    ArchiveService.status = "Происшествие · запрос сохранён";
+                    VideoArchive.request(store.internal(), at, !RecorderStorage.hasMountedUsb(this));
+                    ArchiveService.incidentStatus("Происшествие · запрос сохранён",10000);
                     if (encoder != null && !checking) encoder.requestCut();
                     ArchiveService.kick(this);
                 } catch (Exception e) {
-                    ArchiveService.status = "Происшествие · " + message(e);
+                    ArchiveService.incidentError(this,message(e));
                 }
                 if (!active) stopSelf(id);
             });

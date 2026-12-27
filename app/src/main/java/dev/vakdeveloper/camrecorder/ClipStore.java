@@ -2,7 +2,6 @@ package dev.vakdeveloper.camrecorder;
 
 import android.content.Context;
 import android.media.MediaMetadataRetriever;
-import android.os.SystemClock;
 
 import java.io.File;
 import java.io.IOException;
@@ -27,7 +26,6 @@ public final class ClipStore {
 
     public static final class Clip {
         public final File file;
-        private final long openedAt = SystemClock.elapsedRealtime();
 
         private Clip(File file) {
             this.file = file;
@@ -62,7 +60,7 @@ public final class ClipStore {
             File[] entries = dir.listFiles();
             if (entries != null) files.addAll(clips(entries));
         }
-        files.sort(Comparator.comparing(File::getName).reversed());
+        files.sort(Comparator.comparing(File::getName,ClipNames.ORDER.reversed()));
         return files;
     }
 
@@ -131,8 +129,10 @@ public final class ClipStore {
             long duration = mediaDuration(file);
             if (duration > 0) {
                 // Preserve playable clips after a process or power interruption.
-                File target = finalName(file, duration, marker.exists());
-                if (!target.exists() && file.renameTo(target)) marker.delete();
+                try {
+                    File target = finalName(file,marker.exists());
+                    if (!target.exists() && file.renameTo(target)) marker.delete();
+                } catch (IOException e) { android.util.Log.w("CamRecorder","Recover clip",e); }
             } else if (!marker.exists()) {
                 // Only unfinished files created by this recorder use this exact pattern.
                 file.delete();
@@ -140,7 +140,7 @@ public final class ClipStore {
         }
     }
 
-    private static long mediaDuration(File file) {
+    static long mediaDuration(File file) {
         MediaMetadataRetriever reader = new MediaMetadataRetriever();
         try {
             reader.setDataSource(file.getAbsolutePath());
@@ -155,10 +155,9 @@ public final class ClipStore {
         }
     }
 
-    private static File finalName(File partial, long durationMs, boolean protect) {
-        String name = partial.getName();
-        String base = name.substring(0, name.length() - ".partial.mp4".length());
-        return new File(partial.getParentFile(), base + "_" + durationMs + "ms" + (protect ? "-save" : "") + ".mp4");
+    private static File finalName(File partial,boolean protect) throws IOException {
+        File dir=partial.getParentFile();
+        return new File(dir,ClipNames.free(partial.getName(),protect,new ArchiveDirectory.Direct(dir)));
     }
 
     private static File markerFor(File partial) {
@@ -174,9 +173,7 @@ public final class ClipStore {
             try (java.io.RandomAccessFile file=new java.io.RandomAccessFile(clip.file,"rw")) {
                 file.getFD().sync();
             }
-            long duration = mediaDuration(clip.file);
-            if (duration <= 0) duration = Math.max(1, SystemClock.elapsedRealtime() - clip.openedAt);
-            target = finalName(clip.file, duration, false);
+            target = finalName(clip.file,false);
             if (target.exists() || !clip.file.renameTo(target)) throw new IOException("Не удалось завершить ролик");
             ACTIVE.remove(clip.file);
             if (transfer) {

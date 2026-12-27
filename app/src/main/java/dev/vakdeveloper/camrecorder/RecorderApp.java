@@ -24,6 +24,11 @@ public class RecorderApp extends Application {
     private static final String LAST_ERROR="failure.txt";
     @Override public void onCreate() {
         super.onCreate();
+        VideoArchive.duration=ClipStore::mediaDuration;
+        VideoArchive.linkedFile=file->{
+            try { return android.system.Os.stat(file.getPath()).st_nlink>1; }
+            catch(android.system.ErrnoException ignored) { return true; }
+        };
         UiLanguage.initialize(this);
         IntentFilter media=new IntentFilter();
         media.addDataScheme("file");

@@ -95,7 +95,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         LinearLayout row=new LinearLayout(this); actions.addView(row);
         toggle=button("Начать запись",v -> toggle());
         incident=button("Происшествие",v -> {
-            ArchiveService.status="Происшествие · подготовка копии…";
+            ArchiveService.incidentStatus("Происшествие · подготовка копии…",10000);
             send(RecordingService.SAVE);
             update();
         });
@@ -266,11 +266,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
             toggle.setTag(action); toggle.setText(action); tint(toggle,busy?STOP:ACCENT);
         }
         SharedPreferences prefs=getSharedPreferences("recorder",MODE_PRIVATE);
-        String progress=ArchiveService.status;
-        if (progress.isEmpty()) progress=prefs.getString("lastArchive","Перенос на USB после закрытия ролика");
-        String lastIncident=prefs.getString("lastIncident","");
-        if (!lastIncident.isEmpty() && !progress.startsWith("Происшествие")) progress+="   ·   "+lastIncident;
-        progress=show(progress);
+        String progress=show(ArchiveService.displayStatus());
         if (!progress.contentEquals(archiveStatus.getText())) archiveStatus.setText(progress);
         boolean canReport=service!=null && !service.testing();
         incident.setEnabled(canReport); incident.setAlpha(canReport?1f:0.45f);

@@ -176,7 +176,7 @@ final class UsbSegment implements UsbFrameWriter.Sink {
             } else {
                 movie.flush(durationUs);
                 long before=System.nanoTime();
-                String name=usb.finish(Math.max(1,(last+period)/1000));
+                String name=usb.finish();
                 stats.sync.since(before);
                 usb=null;
                 app.getSharedPreferences("recorder",Context.MODE_PRIVATE).edit().putString("lastClosed",

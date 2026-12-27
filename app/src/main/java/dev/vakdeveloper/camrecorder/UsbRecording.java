@@ -75,10 +75,6 @@ final class UsbRecording {
         } finally { if (output!=next) next.close(); }
     }
 
-    private static String completed(String name,long durationMs) {
-        return name.substring(0,name.length()-".partial.mp4".length())+"_"+durationMs+"ms.mp4";
-    }
-
     static void recover(Context context,ArchiveDirectory directory) throws IOException {
         if (!(directory instanceof ArchiveDirectory.Direct)) return;
         File folder=((ArchiveDirectory.Direct)directory).path();
@@ -91,7 +87,7 @@ final class UsbRecording {
                     ms=FragmentedMp4.recover(f,name);
                 }
                 if (ms==0) continue;
-                String result=entry.rename(completed(name,ms)).name();
+                String result=entry.rename(ClipNames.free(name,false,directory)).name();
                 RecorderApp.remember(context,"usbRecovery","Закрыт прерванный MP4 · "+result,8);
             } catch (IOException | RuntimeException error) {
                 android.util.Log.w("CamRecorder","USB recovery · "+name,error);
@@ -104,13 +100,13 @@ final class UsbRecording {
         return root!=null && directory instanceof ArchiveDirectory.Direct &&
                 ((ArchiveDirectory.Direct)directory).path().toPath().startsWith(root);
     }
-    String finish(long durationMs) throws IOException {
+    String finish() throws IOException {
         try {
             output.force(true);
             output.close();
             output=null;
             if (entry.size()<=0) throw new IOException("Пустой ролик USB");
-            String name=completed(entry.name(),durationMs);
+            String name=ClipNames.free(entry.name(),false,directory);
             if (directory.find(name)!=null) throw new IOException("Имя файла на USB уже занято");
             return entry.rename(name).name();
         } catch (IOException | RuntimeException e) {

@@ -18,8 +18,21 @@ public final class ArchiveService extends Service {
             new Thread(r, "USB archive"));
     private static final String CHANNEL = "video-archive";
     private static final int ID = 5;
-    static volatile String status = "";
+    private static volatile String status = "";
+    private static final IncidentNotice incidentNotice=new IncidentNotice();
+    static String displayStatus() {
+        return incidentNotice.display(status.isEmpty()?"Проверка архива":status,android.os.SystemClock.elapsedRealtime());
+    }
+    static void incidentStatus(String message,long ttl) {
+        incidentNotice.set(message,android.os.SystemClock.elapsedRealtime(),ttl);
+    }
+    static void incidentError(Context app,String reason) {
+        String message="Ошибка сохранения происшествия · "+reason;
+        incidentStatus(message,30000);
+        app.getSharedPreferences("recorder",MODE_PRIVATE).edit().putString("lastIncident",message).apply();
+    }
     private static volatile boolean transferring;
+    static void incidentTask(Runnable task) { IO.execute(task); }
     static boolean busy() { return transferring; }
 
     private static volatile ManualTransfer running;
@@ -64,6 +77,7 @@ public final class ArchiveService extends Service {
             context.startForegroundService(new Intent(context, ArchiveService.class));
         } catch (RuntimeException e) {
             status = "Перенос отложен · " + HardwareDiagnostics.error(e);
+            if (VideoArchive.hasIncident(new ClipStore(context).internal())) incidentError(context,HardwareDiagnostics.error(e));
             Log.w("CamRecorder", status, e);
         }
     }
@@ -109,6 +123,30 @@ public final class ArchiveService extends Service {
                 if (job==null && selected==null && running!=null) return;
                 if (job!=null) job.stage="Проверка архива ГУ";
                 store.recover();
+                VideoArchive.Progress progress=new VideoArchive.Progress() {
+                    public void show(String message) {
+                        status=message;
+                        manager.notify(ID,notice(message));
+                    }
+                    public void saved(boolean local,int count,String folder) {
+                        String location=local?(UiLanguage.english()?"HU":"ГУ"):"USB";
+                        String text=(UiLanguage.english()?"Incident saved · ":"Происшествие сохранено · ")+location+
+                                (UiLanguage.english()?" · files ":" · файлов ")+count;
+                        incident(text,true);
+                        prefs.edit().putString("lastIncident",text+" · "+folder).apply();
+                    }
+                    public void incident(String message,boolean done) {
+                        incidentStatus(message,done?10000:0);
+                        if(done) prefs.edit().putString("lastIncident",message).apply();
+                        manager.notify(ID,notice(message));
+                    }
+                };
+                if(VideoArchive.hasLocalRequest(store.internal()) &&
+                        !VideoArchive.forDestination(store.internal(),null,VideoArchive.DEFAULT_DAYS,
+                                LocalDateTime.now(),progress).saveLocalIncidents()) {
+                    if(job!=null || selected!=null) throw new IOException("Приоритет у происшествия");
+                    return;
+                }
                 if (job!=null) {
                     status=job.run(store.internal(),store.samples(),new MountedVolume(app));
                     return;
@@ -123,14 +161,12 @@ public final class ArchiveService extends Service {
                     return;
                 }
                 VideoArchive.forDestination(store.internal(), usb, prefs.getInt("days", VideoArchive.DEFAULT_DAYS),
-                        LocalDateTime.now(), message -> {
-                            status = message;
-                            if (message.startsWith("Происшествие · ") && !message.contains(" из "))
-                                prefs.edit().putString("lastIncident", message).apply();
-                            manager.notify(ID, notice(message));
-                        }).yieldToManual(() -> running!=null).run();
+                        LocalDateTime.now(), progress).yieldToManual(() -> running!=null).run();
             } catch (Exception e) {
-                status = (selected==null && !all?"Перенос отложен · ":"Ошибка переноса · ") + HardwareDiagnostics.error(e);
+                if (selected==null && !all && VideoArchive.hasIncident(new ClipStore(app).internal())) {
+                    status=RecorderStorage.hasMountedUsb(app)?"USB подключён":"Ожидание USB";
+                    incidentError(app,HardwareDiagnostics.error(e));
+                } else status = (selected==null && !all?"Перенос отложен · ":"Ошибка переноса · ") + HardwareDiagnostics.error(e);
                 Log.w("CamRecorder", status, e);
             } finally {
                 prefs.edit().putString("lastArchive", status).apply();

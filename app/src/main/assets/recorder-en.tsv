@@ -193,7 +193,7 @@ H.265, если доступен	H.265 when available
 Запуск штатных камер H9 после загрузки ГУ	Start H9 cameras when the head unit boots
 Битрейт, Мбит/с	Bitrate, Mbps
 Частота, до кадров/с	Frame rate limit, fps
-При отключении USB кадры остаются в оперативной памяти до 10 с. Затем запись приостанавливается до подключения флешки. Если включён резерв, запись продолжится в ГУ. «Остановить» отменяет ожидание.\n«Происшествие» копирует вчерашние и сегодняшние ролики до нажатия. Копии хранятся до ручного удаления.	If USB disconnects, frames are buffered in RAM for up to 10 seconds. Recording then pauses until a drive is connected. If fallback is enabled, recording continues on the head unit. Stop cancels the wait.\n“Incident” copies yesterday’s and today’s clips up to the time you press it. Copies are kept until deleted manually.
+При отключении USB кадры остаются в оперативной памяти до 10 с. Затем запись приостанавливается до подключения флешки. Если включён резерв, запись продолжится в ГУ. «Остановить» отменяет ожидание.\n«Происшествие» копирует вчерашние и сегодняшние ролики до нажатия. Без флешки доступные ролики сохраняются в ГУ. Копии удаляются только в разделе «Происшествия».	If USB disconnects, frames are buffered in RAM for up to 10 seconds. Recording then pauses until a drive is connected. If fallback is enabled, recording continues on the head unit. Stop cancels the wait.\n“Incident” copies yesterday’s and today’s clips up to the time you press it. Without USB, available clips are saved on the head unit. Delete copies separately under Incidents.
 \nДлина ролика и параметры видео применятся при следующем запуске записи. Режим запуска можно изменить после остановки.	\nClip length and video settings apply the next time recording starts. Stop recording to change the startup mode.
 Сменить папку USB	Change USB folder
 Настройки записи	Recording settings
@@ -441,3 +441,5 @@ USB восстановлен	USB reconnected
 Координаты GPS на видео	GPS coordinates in video
 Нет доступа к точному местоположению. Вместо координат будут прочерки.	Precise location unavailable. Dashes will replace coordinates.
 Скорость автомобиля на видео	Vehicle speed in video
+Ожидание USB для сохранения происшествия	Waiting for USB to save the incident
+Ошибка сохранения происшествия · 	Could not save incident · 
