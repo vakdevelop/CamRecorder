@@ -19,6 +19,49 @@ public final class ArchiveService extends Service {
     private static final String CHANNEL = "video-archive";
     private static final int ID = 5;
     private static volatile String status = "";
+    static final String BACKUP_KEY="copyIncidentsToUsb";
+    // Recheck once on cold start, each mount, a new HU incident or an explicit opt-in.
+    private static final java.util.concurrent.atomic.AtomicLong backupRevision=new java.util.concurrent.atomic.AtomicLong(1);
+    private static volatile long checkedRevision;
+    private static File checkedRoot;
+    static void invalidateBackup() { backupRevision.incrementAndGet(); }
+
+    private static boolean backupEnabled(SharedPreferences prefs) {
+        return prefs.getBoolean(BACKUP_KEY,true);
+    }
+
+    private void backup(VideoArchive archive, ArchiveDirectory usb, SharedPreferences prefs,
+                        VideoArchive.Progress progress) {
+        if(!(usb instanceof ArchiveDirectory.Direct) || !backupEnabled(prefs)) return;
+        File root=((ArchiveDirectory.Direct)usb).path();
+        long revision=backupRevision.get();
+        if(revision==checkedRevision && root.equals(checkedRoot)) return;
+        boolean en=UiLanguage.english();
+        String prefix=en?"Incidents · HU → USB":"Происшествия · ГУ → USB";
+        java.util.function.BooleanSupplier active=()->revision==backupRevision.get() && backupEnabled(prefs);
+        int[] seen={0};
+        try {
+            int copied=archive.backupIncidents(active,(index,total,verify)->{
+                seen[0]=total;
+                String phase=verify?(en?"Checking":"Проверка"):(en?"Copying":"Копирование");
+                progress.show(prefix+" · "+phase+" "+index+"/"+total);
+            });
+            if(!active.getAsBoolean()) return;
+            checkedRoot=root;
+            checkedRevision=revision;
+            if(seen[0]==0) return;
+            String result=prefix+(en?" · copied ":" · скопировано ")+copied+
+                    (en?" · already on USB ":" · уже на USB ")+(seen[0]-copied)+" · SHA-256 OK";
+            prefs.edit().putString("lastIncidentBackup",result).apply();
+            incidentStatus(result,10000);
+        } catch(IOException | RuntimeException e) {
+            if(!active.getAsBoolean() || running!=null || VideoArchive.hasIncident(new ClipStore(this).internal())) return;
+            String result=prefix+(en?" · backup paused · ":" · копирование отложено · ")+HardwareDiagnostics.error(e);
+            prefs.edit().putString("lastIncidentBackup",result).apply();
+            incidentStatus(result,30000);
+            Log.w("CamRecorder",result,e);
+        }
+    }
     private static final IncidentNotice incidentNotice=new IncidentNotice();
     static String displayStatus() {
         return incidentNotice.display(status.isEmpty()?"Проверка архива":status,android.os.SystemClock.elapsedRealtime());
@@ -83,12 +126,19 @@ public final class ArchiveService extends Service {
     }
 
     static void retry(Context context) {
-        if (!transferring && VideoArchive.pending(new File(context.getFilesDir(), "clips"))) kick(context);
+        if(transferring) return;
+        File dir=new File(context.getFilesDir(),"clips");
+        if(VideoArchive.pending(dir) || (checkedRevision!=backupRevision.get()
+                && backupEnabled(context.getSharedPreferences("recorder",MODE_PRIVATE))
+                && VideoArchive.incidents(dir).isDirectory() && RecorderStorage.hasMountedUsb(context))) kick(context);
     }
 
     public static final class Mounted extends BroadcastReceiver {
         @Override public void onReceive(Context c, Intent intent) {
-            if (running==null && Intent.ACTION_MEDIA_MOUNTED.equals(intent.getAction())) kick(c);
+            if (Intent.ACTION_MEDIA_MOUNTED.equals(intent.getAction())) {
+                invalidateBackup();
+                kick(c);
+            }
         }
     }
 
@@ -128,7 +178,11 @@ public final class ArchiveService extends Service {
                         status=message;
                         manager.notify(ID,notice(message));
                     }
+                    public void beforeTransfer(VideoArchive archive,ArchiveDirectory destination) {
+                        backup(archive,destination,prefs,this);
+                    }
                     public void saved(boolean local,int count,String folder) {
+                        if(local) invalidateBackup();
                         String location=local?(UiLanguage.english()?"HU":"ГУ"):"USB";
                         String text=(UiLanguage.english()?"Incident saved · ":"Происшествие сохранено · ")+location+
                                 (UiLanguage.english()?" · files ":" · файлов ")+count;
@@ -152,6 +206,7 @@ public final class ArchiveService extends Service {
                     return;
                 }
                 ArchiveDirectory usb=destination(app);
+                if(usb==null) checkedRoot=null;
                 UsbRecording.recover(app,usb);
                 if (selected!=null) {
                     File local=sample?store.samples():store.internal();
@@ -176,6 +231,7 @@ public final class ArchiveService extends Service {
                             " · попыток переноса "+job.attempts+" · файлов "+job.done+"/"+job.total+" · "+result).apply();
                     job.result=result;
                     running=null;
+                    if(backupEnabled(prefs) && checkedRevision!=backupRevision.get()) kick(app);
                 }
                 new Handler(Looper.getMainLooper()).post(() -> {
                     if (selected!=null) android.widget.Toast.makeText(app,UiLanguage.show(result),

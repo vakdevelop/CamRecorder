@@ -137,12 +137,14 @@ final class IncidentDialogs {
         long bytes=0;
         for(IncidentArchive day:days) { total+=day.clips.size(); bytes+=day.bytes; }
         String scope=all?tr("Все происшествия","All incidents"):DATE.format(days.get(0).date);
+        String reminder=a.getSharedPreferences("recorder",Activity.MODE_PRIVATE).getBoolean(ArchiveService.BACKUP_KEY,true)?tr("\nЕсли копии остались в ГУ, при следующем подключении они снова появятся на USB.",
+                "\nCopies still on the head unit will be backed up again on reconnection."):"";
         new RecorderDialogBuilder(a).setTitle(location(days.get(0))+"  ·  "+scope+"  ·  "+size(bytes))
             .setMessage(local(days.get(0))?
                 tr("Безвозвратно удалить копии происшествий из ГУ ("+total+")? Обычные записи и USB останутся без изменений.",
                    "Permanently delete incident copies from the head unit ("+total+")? Regular clips and USB are unaffected."):
                 tr("Безвозвратно удалить копии происшествий с USB ("+total+")? Обычные записи и ГУ останутся без изменений.",
-                   "Permanently delete incident copies from USB ("+total+")? Regular clips and the head unit are unaffected."))
+                   "Permanently delete incident copies from USB ("+total+")? Regular clips and the head unit are unaffected.")+reminder)
             .setNegativeButton(tr("Отмена","Cancel"),(d,i)->open(a))
             .setPositiveButton(tr("Удалить","Delete"),(d,i)->remove(a,days)).show();
     }

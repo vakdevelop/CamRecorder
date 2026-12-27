@@ -37,6 +37,7 @@ final class VideoArchive {
     }
 
     interface Progress {
+        default void beforeTransfer(VideoArchive archive,ArchiveDirectory destination) { }
         void show(String message);
         default void incident(String message,boolean done) { show(message); }
         default void saved(boolean local,int count,String folder) {
@@ -311,6 +312,7 @@ final class VideoArchive {
             if (!entry.delete()) throw new IOException("USB · не удалось удалить старый ролик");
             entries.remove();
         }
+        if (!manualPending.getAsBoolean() && !hasRequest()) progress.beforeTransfer(this,usb);
         int moved = 0;
         for (File file : queued) {
             if (manualPending.getAsBoolean() || hasRequest()) return;
@@ -523,6 +525,75 @@ final class VideoArchive {
         return names.length != 0;
     }
 
+    interface BackupProgress {
+        void show(int index,int total,boolean verifying);
+    }
+
+    private java.util.function.BooleanSupplier backupActive;
+
+    private void checkBackup() throws InterruptedIOException {
+        if (backupActive!=null && (!backupActive.getAsBoolean() || manualPending.getAsBoolean()))
+            throw new InterruptedIOException("Incident backup interrupted");
+    }
+
+    // Never rotate USB footage to make space for a secondary copy.
+    int backupIncidents(java.util.function.BooleanSupplier active,BackupProgress listener) throws IOException {
+        File root=incidents(internal);
+        if (usb==null || !root.exists()) return 0;
+        List<IncidentArchive> days=IncidentArchive.scan(root,"local");
+        int total=0, copied=0, index=0;
+        for(IncidentArchive day:days) total+=day.clips.size();
+        backupActive=active;
+        try {
+            for(IncidentArchive day:days) {
+                checkBackup();
+                if(!usb.mounted()) throw new IOException("USB");
+                ArchiveDirectory folder=usb.directory("Incident_"+day.date);
+                Map<LocalDateTime,List<ArchiveDirectory.Entry>> byTime=new HashMap<>();
+                for(ArchiveDirectory.Entry saved:archivedClips(folder)) {
+                    byTime.computeIfAbsent(started(saved.name()).withNano(0),k->new ArrayList<>()).add(saved);
+                }
+                for(IncidentArchive.Clip clip:day.clips) {
+                    checkBackup();
+                    if(hasRequest()) throw new InterruptedIOException("Приоритет у происшествия");
+                    if(!usb.mounted() || !day.valid(clip) || clip.size<=0) throw new IOException(clip.file.getName());
+                    ArchiveDirectory.Entry source=new ArchiveDirectory.DirectEntry(clip.file);
+                    final int current=++index, count=total;
+                    List<ArchiveDirectory.Entry> candidates=byTime.computeIfAbsent(
+                            started(source.name()).withNano(0),k->new ArrayList<>());
+                    if(!candidates.isEmpty()) {
+                        listener.show(current,count,true);
+                        if(alreadyCopied(source,candidates)) continue;
+                    }
+                    String name=source.name();
+                    for(int suffix=2;folder.find(name)!=null;suffix++) {
+                        name=ClipNames.name(started(source.name()),suffix,source.name().endsWith("-save.mp4"));
+                    }
+                    makeRoom(source,folder,Collections.emptyList(),name);
+                    listener.show(current,count,false);
+                    copy(source,folder,name,()->listener.show(current,count,true));
+                    ArchiveDirectory.Entry saved=folder.find(name);
+                    if(saved==null || !day.valid(clip)) throw new IOException("USB");
+                    candidates.add(saved);
+                    copied++;
+                }
+            }
+            checkBackup();
+            return copied;
+        } finally { backupActive=null; }
+    }
+
+    // Check every candidate for this second, even when an earlier suffix was deleted.
+    private boolean alreadyCopied(ArchiveDirectory.Entry source,List<ArchiveDirectory.Entry> candidates) throws IOException {
+        byte[] digest=null;
+        for(ArchiveDirectory.Entry file:candidates) {
+            if(file.size()!=source.size()) continue;
+            if(digest==null) digest=read(source,null);
+            if(Arrays.equals(digest,read(file,null))) return true;
+        }
+        return false;
+    }
+
     private byte[] read(ArchiveDirectory.Entry file, OutputStream out) throws IOException {
         MessageDigest hash;
         try { hash = MessageDigest.getInstance("SHA-256"); }
@@ -531,6 +602,7 @@ final class VideoArchive {
         try (InputStream in = file.read()) {
             int n;
             while ((n = in.read(buffer)) != -1) {
+                checkBackup();
                 if (out != null) out.write(buffer, 0, n);
                 received+=n;
                 hash.update(buffer, 0, n);
@@ -565,6 +637,10 @@ final class VideoArchive {
     }
 
     private void copy(ArchiveDirectory.Entry source, ArchiveDirectory dir,String name) throws IOException {
+        copy(source,dir,name,null);
+    }
+
+    private void copy(ArchiveDirectory.Entry source, ArchiveDirectory dir,String name,Runnable verifying) throws IOException {
         long size = source.size();
         if (size <= 0) throw new IOException("Недоступен ролик " + name);
         ArchiveDirectory.Entry target = dir.find(name);
@@ -584,12 +660,19 @@ final class VideoArchive {
             }
             if (temp.size() != size || source.size()!=size)
                 throw new IOException("USB · копия не прошла проверку");
+            // A failed backup must not expose a corrupt file in the incident list.
+            if (verifying!=null) {
+                verifying.run();
+                if(!Arrays.equals(original,read(temp,null)) || source.size()!=size)
+                    throw new IOException("USB · копия не прошла проверку");
+                checkBackup();
+            }
             if (dir.find(name) != null) throw new IOException("USB · имя уже занято " + name);
             ArchiveDirectory.Entry completed = temp.rename(name);
             published = true;
             ArchiveDirectory.Entry saved=dir.find(name);
             if (saved==null || completed.size()!=size || saved.size()!=size ||
-                    !Arrays.equals(original,read(saved,null)) || saved.size()!=size || source.size()!=size)
+                    (verifying==null && !Arrays.equals(original,read(saved,null))) || saved.size()!=size || source.size()!=size)
                 throw new IOException("USB · не удалось подтвердить перенос");
         } finally {
             if (!published) {

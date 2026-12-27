@@ -90,6 +90,7 @@ final class RecorderDialogs {
         }
         Spinner days=number(a,box,"Хранить на USB, дней","days",VideoArchive.DEFAULT_DAYS,1,2,3,4,5,6,7,10,14,21,30,60,90);
         CheckBox reserveHu=check(a,box,"Писать в память ГУ без доступной флешки",UsbRecording.FALLBACK_KEY,false);
+        CheckBox backup=check(a,box,en?"Copy incidents to USB":"Копировать происшествия на USB",ArchiveService.BACKUP_KEY,true);
         Spinner localLimit=number(a,box,"Архив в памяти ГУ, ГиБ",ClipStore.LOCAL_LIMIT_KEY,
                 ClipStore.DEFAULT_LOCAL_GIB,1,2,4,8,16,32);
         Spinner minutes=number(a,box,"Длина ролика, мин","segmentMinutes",5,1,3,5);
@@ -133,13 +134,16 @@ final class RecorderDialogs {
                     .putBoolean("directions",directions.isChecked())
                     .putBoolean("hevc",hevc.isChecked()).putBoolean("warp",warp.isChecked())
                     .putBoolean(UsbRecording.FALLBACK_KEY,reserveHu.isChecked())
+                    .putBoolean(ArchiveService.BACKUP_KEY,backup.isChecked())
                     .putInt(ClipStore.LOCAL_LIMIT_KEY,(Integer)localLimit.getSelectedItem())
                     .putInt("segmentMinutes",(Integer)minutes.getSelectedItem()).putInt("mbps",(Integer)mbps.getSelectedItem())
                     .putInt("fps",(Integer)fps.getSelectedItem()).putInt("videoScale",(Integer)scale.getSelectedItem());
                 boolean canChangeMode=!captureActive && !a.captureActive();
                 if (canChangeMode) edit.putBoolean("boot",boot.isChecked()).putBoolean("gwmAuto",auto.isChecked());
                 boolean wasEnabled=prefs(a).getBoolean("checkUpdates",true);
+                boolean backupChanged=backup.isChecked()!=prefs(a).getBoolean(ArchiveService.BACKUP_KEY,true);
                 edit.apply();
+                if(backupChanged) ArchiveService.invalidateBackup();
                 a.applyWarp();
                 if (speedWasEnabled!=speed.isChecked()) a.applySpeed();
                 if (gpsWasEnabled!=gps.isChecked()) a.applyGps(true);

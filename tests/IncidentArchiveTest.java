@@ -12,7 +12,52 @@ public final class IncidentArchiveTest {
     private static File write(File dir,String name,int value) throws IOException {
         return Files.write(new File(dir,name).toPath(),new byte[]{(byte)value}).toFile();
     }
+    private static void backup() throws Exception {
+        Path root=Files.createTempDirectory("incident-backup-");
+        File gu=Files.createDirectory(root.resolve("clips")).toFile();
+        File usb=Files.createDirectory(root.resolve("usb")).toFile();
+        String day="Incident_2026-12-27",name="CamRecorder_27.12.2026_11-53-08.mp4";
+        File huDay=new File(VideoArchive.incidents(gu),day);
+        check(huDay.mkdirs(),"create local incident");
+        File source=new File(huDay,name);
+        byte[] data=new byte[700000];
+        new Random(123).nextBytes(data);
+        Files.write(source.toPath(),data);
+        File usbDay=new File(usb,day);
+        File target=new File(usbDay,name),temp=new File(usbDay,"."+name+".copying");
+        VideoArchive archive=new VideoArchive(gu,usb,7,LocalDateTime.now(),m->{});
+        VideoArchive.BackupProgress quiet=(i,n,v)->{};
+        int[] ticks={0};
+        try {
+            archive.backupIncidents(()->++ticks[0]<4,quiet);
+            throw new AssertionError("interrupted operation");
+        } catch(InterruptedIOException expected) {}
+        check(!target.exists() && !temp.exists() && source.isFile(),"no partial published");
+        try {
+            archive.backupIncidents(()->true,(i,n,verify)->{
+                if(verify && temp.exists()) {
+                    try(RandomAccessFile f1=new RandomAccessFile(temp,"rw")) { f1.write(data[0]^1); }
+                    catch(IOException e){ throw new AssertionError(e); }
+                }
+            });
+            throw new AssertionError("missed SHA-256 mismatch");
+        } catch(IOException expected) {}
+        check(!target.exists() && !temp.exists(),"reject corrupted copy");
+        Files.write(temp.toPath(),new byte[]{9});
+        check(archive.backupIncidents(()->true,quiet)==1 && !temp.exists(),"retry stale temporary file");
+        check(Arrays.equals(data,Files.readAllBytes(target.toPath())) && source.isFile(),"verified copy; HU retained");
+        check(archive.backupIncidents(()->true,quiet)==0 && usbDay.list().length==1,"no duplicates");
+        byte[] other=data.clone(); other[0]^=1;
+        Files.write(target.toPath(),other);
+        check(archive.backupIncidents(()->true,quiet)==1 && usbDay.list().length==2,"same name and size; different content");
+        check(Arrays.equals(other,Files.readAllBytes(target.toPath())),"existing USB file not overwritten");
+        Files.delete(target.toPath());
+        check(archive.backupIncidents(()->true,quiet)==0 && usbDay.list().length==1,"find matching suffix after gap");
+        check(Arrays.equals(data,Files.readAllBytes(source.toPath())),"original unchanged");
+    }
+
     public static void main(String[] args) throws Exception {
+        backup();
         Path root=Files.createTempDirectory("cam-incident-");
         File gu=Files.createDirectory(root.resolve("clips")).toFile();
         File samples=Files.createDirectory(root.resolve("samples")).toFile();

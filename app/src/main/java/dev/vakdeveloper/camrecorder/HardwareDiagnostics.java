@@ -192,6 +192,9 @@ final class HardwareDiagnostics {
             .append("\nХранение на USB · ").append(prefs.getInt("days",VideoArchive.DEFAULT_DAYS)).append(" дн.")
             .append("\nМассовый перенос · ").append(prefs.getString("lastBatch","ещё не запускался"))
             .append("\nПеренос · ").append(prefs.getString("lastArchive","ещё не запускался"))
+            .append(UiLanguage.english()?"\nCopy incidents to USB · ":"\nКопировать происшествия на USB · ")
+            .append(prefs.getBoolean(ArchiveService.BACKUP_KEY,true)?(UiLanguage.english()?"on":"вкл."):(UiLanguage.english()?"off":"выкл."))
+            .append("\n").append(prefs.getString("lastIncidentBackup",UiLanguage.english()?"No incident backups yet":"Копирования происшествий ещё не было"))
             .append("\nПоследнее событие · ").append(prefs.getString("lastIncident","нет"));
 
         peripherals(app,out);

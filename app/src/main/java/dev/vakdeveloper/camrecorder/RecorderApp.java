@@ -41,6 +41,7 @@ public class RecorderApp extends Application {
             @Override public void onReceive(Context context,Intent intent) {
                 String action=intent.getAction();
                 if (action==null || intent.getData()==null) return;
+                if(!Intent.ACTION_MEDIA_MOUNTED.equals(action)) ArchiveService.invalidateBackup();
                 remember(context,"volumeEvents",action.replace("android.intent.action.","")+
                         " · "+intent.getData().getLastPathSegment(),10);
             }
