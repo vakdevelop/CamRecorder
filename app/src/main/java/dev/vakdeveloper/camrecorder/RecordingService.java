@@ -21,6 +21,48 @@ public final class RecordingService extends Service {
     private CameraInputs cameras;
     private H9Camera h9;
     private GwmIgnition ignition;
+    private GpsOverlay gps;
+    private GwmSpeed speed;
+    void refreshWarp() { worker.post(this::configureWarp); }
+    private void configureWarp() {
+        if (canvas==null) return;
+        boolean enabled=getSharedPreferences("recorder",MODE_PRIVATE).getBoolean("warp",false);
+        ((RecorderApp)getApplication()).activeWarp=canvas.setWarp(enabled);
+    }
+    void refreshSpeed() { worker.post(this::configureSpeed); }
+    private void configureSpeed() {
+        if (canvas==null) return;
+        if (speed!=null) speed.close();
+        RecorderApp app=(RecorderApp)getApplication();
+        boolean enabled=!app.accessProbe() && getSharedPreferences("recorder",MODE_PRIVATE).getBoolean(GwmSpeed.KEY,true);
+        speed=enabled ? new GwmSpeed(this) : null;
+        app.lastSpeed=speed;
+        canvas.setSpeed(speed);
+        if (speed!=null) speed.start();
+    }
+
+    void refreshGps() { worker.post(this::configureGps); }
+    private void configureGps() {
+        if (canvas==null) return;
+        if (gps!=null) gps.close();
+        boolean enabled=getSharedPreferences("recorder",MODE_PRIVATE).getBoolean(GpsOverlay.KEY,true)
+                && !((RecorderApp)getApplication()).accessProbe();
+        gps=enabled ? new GpsOverlay() : null;
+        ((RecorderApp)getApplication()).lastGps=gps;
+        canvas.setGps(gps);
+        if (gps==null || !GpsOverlay.allowed(this)) return;
+        if (!checking && Build.VERSION.SDK_INT>=29) {
+            try {
+                startForeground(1,notice(status),android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA |
+                        android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
+            } catch (RuntimeException e) {
+                gps.failed(e);
+                Log.w("CamRecorder","GPS service unavailable",e);
+                return;
+            }
+        }
+        gps.start(this);
+    }
     private GwmIgnition.Listener currentListener;
     private volatile boolean automatic;
     private final BroadcastReceiver shutdown=new BroadcastReceiver() {
@@ -147,7 +189,9 @@ public final class RecordingService extends Service {
             if (!active) {
                 automatic=BootReceiver.enabled(this);
                 status=automatic?"Подключение GWM Adapter…":"Подключение камер…";
-                startForeground(1,notice(status));
+                if (Build.VERSION.SDK_INT>=29)
+                    startForeground(1,notice(status),android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA);
+                else startForeground(1,notice(status));
                 active=true;
                 AppUpdates.backgroundStart(this);
                 worker.post(() -> arm(request));
@@ -290,8 +334,11 @@ public final class RecordingService extends Service {
             }
             canvas=new VideoCanvas();
             canvas.open(encoder==null?null:encoder.input(),videoSize.getWidth(),videoSize.getHeight(),
-                    prefs.getBoolean("stamp",true),prefs.getBoolean("warp",false),prefs.getBoolean("directions",true));
+                    prefs.getBoolean("stamp",true),prefs.getBoolean("directions",true));
+            configureSpeed();
+            configureGps();
             List<Surface> inputs=canvas.inputs(sizes,worker,h9);
+            configureWarp();
             canvas.preview(preview);
             if (h9==null) {
                 cameras=new CameraInputs(this,worker,reason -> captureFailure(reason));
@@ -441,12 +488,15 @@ public final class RecordingService extends Service {
         waitingUsb=false;
         currentStart=null;
         recording=false;
+        if (speed!=null) { speed.close(); speed=null; }
+        if (gps!=null) { gps.close(); gps=null; }
         // Release the vehicle cameras before waiting for pending USB writes.
         if (cameras!=null) RecorderApp.stage(this,"Отключение камер");
         try { if (cameras!=null) cameras.close(); } catch (RuntimeException e) { Log.w("CamRecorder","Camera close",e); }
         cameras=null;
         try { if (canvas!=null) canvas.close(); } catch (RuntimeException e) { Log.w("CamRecorder","EGL close",e); }
         canvas=null;
+        ((RecorderApp)getApplication()).activeWarp=null;
         if (h9!=null) {
             try { h9.close(); } catch (RuntimeException | LinkageError e) { result+=" · QCarCam · "+HardwareDiagnostics.error(e); }
             h9=null;

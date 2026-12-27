@@ -18,6 +18,21 @@ final class GwmAdapter {
         return new Intent().setComponent(COMPONENT);
     }
 
+    // V35 listener registration uses package, optional IDs and the same callback on removal.
+    static boolean listen(Context app,IBinder service,String[] ids,IBinder callback) throws RemoteException {
+        if (!INTERFACE.equals(service.getInterfaceDescriptor())) return false;
+        Parcel in=Parcel.obtain(),out=Parcel.obtain();
+        try {
+            in.writeInterfaceToken(INTERFACE);
+            in.writeString(app.getPackageName());
+            if (ids!=null) in.writeStringArray(ids);
+            in.writeStrongBinder(callback);
+            if (!service.transact(ids==null?4:3,in,out,0)) return false;
+            out.readException();
+            return out.readInt()!=0;
+        } finally { in.recycle(); out.recycle(); }
+    }
+
     static String[] read(Context context,IBinder service,String[] ids) throws RemoteException {
         if (!INTERFACE.equals(service.getInterfaceDescriptor())) throw new RemoteException("Неизвестный интерфейс GWM");
         Parcel request=Parcel.obtain(), reply=Parcel.obtain();

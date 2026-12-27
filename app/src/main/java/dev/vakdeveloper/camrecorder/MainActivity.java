@@ -17,6 +17,7 @@ import java.util.*;
 import static dev.vakdeveloper.camrecorder.UiLanguage.show;
 
 public final class MainActivity extends Activity implements SurfaceHolder.Callback {
+    private static final int GPS_PERMISSION=411;
     private static final int USB_PERMISSIONS_SETTINGS=410;
     private static final int BG=0xff101b21, PANEL=0xff1d3037, TEXT=0xffedf6f7;
     private static final int ACCENT=0xff82e3c8, DIM=0xffa2b8bf, STOP=0xffffa78e;
@@ -115,7 +116,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         } else if (state==null && Build.VERSION.SDK_INT>=33 &&
                 checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},2);
-        }
+        } else if (allowed() && state==null) applyGps(false);
     }
 
     boolean foreground;
@@ -139,6 +140,25 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         recreate();
     }
 
+    void applyWarp() { if (service!=null) service.refreshWarp(); }
+    void applySpeed() {
+        if (service!=null) service.refreshSpeed();
+    }
+    void applyGps(boolean manual) {
+        if (probe()) return;
+        SharedPreferences prefs=getSharedPreferences("recorder",MODE_PRIVATE);
+        if (service!=null) service.refreshGps();
+        if (!prefs.getBoolean(GpsOverlay.KEY,true) || GpsOverlay.allowed(this) ||
+                (!manual && prefs.getBoolean("gpsAsked",false))) return;
+        try {
+            requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION,
+                    Manifest.permission.ACCESS_FINE_LOCATION},GPS_PERMISSION);
+            prefs.edit().putBoolean("gpsAsked",true).apply();
+        } catch (RuntimeException e) { gpsDenied(); }
+    }
+    private void gpsDenied() {
+        Toast.makeText(this,show("Нет доступа к точному местоположению. Вместо координат будут прочерки."),Toast.LENGTH_LONG).show();
+    }
     private boolean probe() { return ((RecorderApp)getApplication()).accessProbe(); }
     private boolean allowed() { return checkSelfPermission(Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED; }
     private void requestCamera() {
@@ -147,6 +167,12 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
     }
     @Override public void onRequestPermissionsResult(int code,String[] names,int[] results) {
         super.onRequestPermissionsResult(code,names,results);
+        if (code==GPS_PERMISSION) {
+            if (!GpsOverlay.allowed(this)) gpsDenied();
+            if (service!=null) service.refreshGps();
+            return;
+        }
+        if ((code==1 || code==2) && allowed()) applyGps(false);
         if (code==44) { diagnostics(); return; }
         if (code==3) {
             Runnable task=afterStorage;
@@ -301,7 +327,14 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         String selectedName=options.isEmpty()?"нет доступных источников":options.get(selected).toString();
         HardwareDiagnostics.scan(this,selectedName,service==null?"нет связи с записью":service.status(),report -> {
             if (!dialog.isShowing() || isDestroyed()) return;
-            detail.setText(highlight(show(report)));
+            String screen=show(report);
+            GpsOverlay gps=((RecorderApp)getApplication()).lastGps;
+            if (gps!=null && GpsOverlay.allowed(this)) {
+                String coordinates=gps.currentText();
+                String heading=HardwareDiagnostics.gpsHeading();
+                if (!GpsCaption.MISSING.equals(coordinates)) screen=screen.replace(heading,heading+"\n"+coordinates);
+            }
+            detail.setText(highlight(screen));
             speed.setEnabled(true);
             for (Button b:new Button[]{usb,local,save,copy}) { b.setEnabled(true); b.setAlpha(1); }
             usb.setOnClickListener(v -> export(usb,report,true));

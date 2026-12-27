@@ -94,7 +94,13 @@ final class RecorderDialogs {
                 ClipStore.DEFAULT_LOCAL_GIB,1,2,4,8,16,32);
         Spinner minutes=number(a,box,"Длина ролика, мин","segmentMinutes",5,1,3,5);
         CheckBox directions=check(a,box,UiLanguage.english()?"Camera labels in video":"Подписи камер на видео","directions",true);
+        CheckBox speed=check(a,box,"Скорость автомобиля на видео",GwmSpeed.KEY,true);
+        boolean speedWasEnabled=speed.isChecked();
+        if (((RecorderApp)a.getApplication()).accessProbe()) speed.setVisibility(View.GONE);
         CheckBox stamp=check(a,box,"Дата и время на видео","stamp",true);
+        CheckBox gps=check(a,box,"Координаты GPS на видео",GpsOverlay.KEY,true);
+        boolean gpsWasEnabled=gps.isChecked();
+        if (((RecorderApp)a.getApplication()).accessProbe()) gps.setVisibility(View.GONE);
         CheckBox warp=check(a,box,"Коррекция «рыбьего глаза» для 4 камер","warp",false);
         CheckBox hevc=check(a,box,"H.265, если доступен","hevc",false);
         CheckBox boot=check(a,box,"Запуск штатных камер H9 после загрузки ГУ","boot",false);
@@ -122,6 +128,8 @@ final class RecorderDialogs {
             .setPositiveButton(show("Применить"),(d,i) -> {
                 SharedPreferences.Editor edit=prefs(a).edit().putBoolean("checkUpdates",updates.isChecked())
                     .putInt("days",(Integer)days.getSelectedItem()).putBoolean("stamp",stamp.isChecked())
+                    .putBoolean(GwmSpeed.KEY,speed.isChecked())
+                    .putBoolean(GpsOverlay.KEY,gps.isChecked())
                     .putBoolean("directions",directions.isChecked())
                     .putBoolean("hevc",hevc.isChecked()).putBoolean("warp",warp.isChecked())
                     .putBoolean(UsbRecording.FALLBACK_KEY,reserveHu.isChecked())
@@ -132,6 +140,9 @@ final class RecorderDialogs {
                 if (canChangeMode) edit.putBoolean("boot",boot.isChecked()).putBoolean("gwmAuto",auto.isChecked());
                 boolean wasEnabled=prefs(a).getBoolean("checkUpdates",true);
                 edit.apply();
+                a.applyWarp();
+                if (speedWasEnabled!=speed.isChecked()) a.applySpeed();
+                if (gpsWasEnabled!=gps.isChecked()) a.applyGps(true);
                 if (wasEnabled!=updates.isChecked()) AppUpdates.auto(a);
                 if (canChangeMode && auto.isChecked()) a.enableAuto();
                 ArchiveService.kick(a);
