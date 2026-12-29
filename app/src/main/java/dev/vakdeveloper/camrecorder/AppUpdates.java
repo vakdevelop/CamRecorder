@@ -46,9 +46,8 @@ public final class AppUpdates extends Activity {
     private static boolean alive(Activity a){return !a.isFinishing() && !a.isDestroyed();}
     private static final android.os.Handler UI=new android.os.Handler(android.os.Looper.getMainLooper());
     private static MainActivity visible;
-    private static java.util.function.Consumer<MainActivity> offer;
+    private static Release offer;
     private static java.lang.ref.WeakReference<AlertDialog> prompt=new java.lang.ref.WeakReference<>(null);
-    private static Runnable timer;
     private static boolean launched;
     private static final int NOTICE=47;
     private static SharedPreferences prefs(Context c){return c.getSharedPreferences("recorder",MODE_PRIVATE);}
@@ -60,6 +59,7 @@ public final class AppUpdates extends Activity {
         try { c.startActivity(home(c)); }
         catch(RuntimeException e){android.util.Log.w("CamUpdate","Open UI",e);}
         UI.postDelayed(()->{
+            if(visible==null && opening && probe!=null){probe.close();probe=null;}
             if(visible!=null || (offer==null && !prefs(c).contains("installedNotice"))) return;
             try {
                 NotificationManager manager=c.getSystemService(NotificationManager.class);
@@ -92,108 +92,227 @@ public final class AppUpdates extends Activity {
             p.edit().remove("installedNotice").apply();
             toast(a,tr("CamRecorder обновлён до версии ","CamRecorder updated to ")+installed);
         }
-        if(offer!=null){
-            java.util.function.Consumer<MainActivity> show=offer;
-            offer=null;
-            show.accept(a);
-        }
+        if(offer!=null) present(a.getApplicationContext());
     }
     static void paused(MainActivity a){ if(visible==a) visible=null; }
+    static void stopped(MainActivity a){ UpdateMonitor.get(a).foreground(false); }
     static void started(MainActivity a){
         launched=true;
+        UpdateMonitor monitor=UpdateMonitor.get(a);
+        monitor.foreground(true);
         AlertDialog existing=prompt.get();
-        if(offer==null && (existing==null || !existing.isShowing() || existing.getOwnerActivity()!=a)) auto(a);
+        monitor.configure(offer==null && (existing==null || !existing.isShowing() || existing.getOwnerActivity()!=a));
     }
     static void backgroundStart(Context c){
-        if(!launched){ launched=true; auto(c); }
+        UpdateMonitor.get(c).configure(!launched);
+        launched=true;
     }
-    static void auto(Context context){
-        Context c=context.getApplicationContext();
-        if(timer!=null) UI.removeCallbacks(timer);
-        SharedPreferences p=prefs(c);
-        if(!p.getBoolean("checkUpdates",true) || ((RecorderApp)c).accessProbe() ||
-                !UiLanguage.selected(c)) return;
-        boolean beta=p.getBoolean("beta",false);
-        long last=p.getLong("lastCheck.main",0),now=System.currentTimeMillis();
-        boolean due=UpdatePolicy.due(true,beta,last,now);
-        if(!beta){
-            timer=()->auto(c);
-            UI.postDelayed(timer,due?900000L:last+UpdatePolicy.DAY-now);
-        }
-        if(due) query(c,null);
+    static void auto(Context c){ UpdateMonitor.get(c).configure(true); }
+    static boolean cameraOnly(Context c){
+        try {return Arrays.asList(c.getAssets().list("")).contains("camera2.txt");}
+        catch(IOException ignored){return false;}
     }
     static void check(MainActivity a,boolean manual){
         if(!manual){ auto(a); return; }
-        Context c=a.getApplicationContext();
-        if(timer!=null) UI.removeCallbacks(timer);
-        if(!prefs(c).getBoolean("beta",false) && prefs(c).getBoolean("checkUpdates",true)){
-            timer=()->auto(c);
-            UI.postDelayed(timer,900000L);
-        }
-        query(c,a);
+        UpdateMonitor.get(a).configure(false);
+        query(a.getApplicationContext(),a);
     }
-    private static void query(Context c,MainActivity caller){
+
+    private static final class Release {
+        final boolean beta;
+        final String branch,name,url,hash,notes;
+        final int code;
+        Release(String raw,boolean beta) throws Exception {
+            this.beta=beta;
+            branch=beta?"test":"main";
+            JSONObject info=new JSONObject(raw);
+            code=info.getInt("versionCode");
+            name=info.getString("versionName");
+            if(code<=0 || !name.matches("[0-9]+[.][0-9]+[.][0-9]+"+(beta?"(-beta[.][0-9]+)?":"")))
+                throw new IOException("Invalid version");
+            url=info.getString("apkUrl");
+            hash=info.getString("sha256");
+            if(!(ROOT+"v"+name+"/CamRecorder-"+name+".apk").equals(url) ||
+                    !hash.matches("[a-fA-F0-9]{64}")) throw new IOException("Invalid release metadata");
+            notes=info.getJSONObject("changelog").getString(UiLanguage.english()?"en":"ru");
+        }
+    }
+
+    static boolean query(Context c,MainActivity caller){
         boolean manual=caller!=null;
+        if(cameraOnly(c)){
+            if(manual) toast(c,tr("Для Camera2 нет обновлений","No Camera2 updates"));
+            return false;
+        }
         SharedPreferences p=prefs(c);
         boolean beta=p.getBoolean("beta",false);
         String branch=beta?"test":"main";
-        String checked="lastCheck."+branch;
         if(!busy.compareAndSet(false,true)){
             if(manual) toast(c,tr("Проверка уже идёт","Already checking"));
-            return;
+            return false;
         }
+        UpdateMonitor.get(c).begin();
         if(manual) toast(c,tr("Проверка обновлений…","Checking for updates…"));
         new Thread(()->{
             try {
-                if(Arrays.asList(c.getAssets().list("")).contains("camera2.txt")){
-                    if(manual) UI.post(()->toast(c,tr("Для Camera2 нет обновлений","No Camera2 updates")));
-                    return;
-                }
                 ByteArrayOutputStream out=new ByteArrayOutputStream();
                 fetch("https://raw.githubusercontent.com/vakdevelop/CamRecorder/"+branch+"/releases/latest.json",out,32768);
-                JSONObject info=new JSONObject(out.toString("UTF-8"));
-                int code=info.getInt("versionCode");
-                String name=info.getString("versionName");
-                if(!name.matches("[0-9]+[.][0-9]+[.][0-9]+"+(beta?"(-beta[.][0-9]+)?":""))) throw new IOException("version");
-                String url=info.getString("apkUrl");
-                String hash=info.getString("sha256");
-                if(!(ROOT+"v"+name+"/CamRecorder-"+name+".apk").equals(url) ||
-                        !hash.matches("[a-fA-F0-9]{64}")) throw new IOException("Invalid release metadata");
-                String notes=info.getJSONObject("changelog").getString(UiLanguage.english()?"en":"ru");
-                p.edit().putLong(checked,System.currentTimeMillis()).apply();
+                String raw=out.toString("UTF-8");
+                Release release=new Release(raw,beta);
+                p.edit().putLong("lastCheck."+branch,System.currentTimeMillis())
+                    .putString("metadata."+branch,raw).putString("latest."+branch,release.name)
+                    .remove("updateError."+branch).apply();
                 UI.post(()->{
-                    if(beta!=p.getBoolean("beta",false) || !manual && !p.getBoolean("checkUpdates",true)) return;
-                    PackageInfo installed=current(c);
-                    if(!UpdatePolicy.accepts(installed.getLongVersionCode(),installed.versionName,code,name,beta)){
-                        if(manual) toast(c,code<installed.getLongVersionCode()?
-                            tr("Установлена более новая сборка. Дождитесь следующего выпуска.","Installed build is newer. Wait for the next release."):
-                            tr("Обновлений нет","Up to date"));
-                        return;
-                    }
-                    if(!manual && name.equals(p.getString("skippedVersion."+branch,""))) return;
-                    offer=a->{
-                        if(!alive(a) || beta!=p.getBoolean("beta",false) ||
-                                !manual && !p.getBoolean("checkUpdates",true)) return;
-                        AlertDialog existing=prompt.get();
-                        if(existing!=null && existing.isShowing() && existing.getOwnerActivity()==a) return;
-                        AlertDialog shown=new RecorderDialogBuilder(a).setTitle("CamRecorder "+version(a)+" → "+name)
-                        .setMessage(notes).setPositiveButton(tr("Обновить","Update"),(d,i)->download(a,name,code,url,hash,beta,false))
-                        .setNegativeButton(tr("Позже","Later"),null)
-                        .setNeutralButton(tr("Пропустить","Skip"),(d,i)->p.edit().putString("skippedVersion."+branch,name).apply()).show();
-                        shown.setOwnerActivity(a);
-                        prompt=new java.lang.ref.WeakReference<>(shown);
-                    };
-                    if(visible!=null) resumed(visible);
-                    else bringForward(c,tr("Доступно обновление ","Update available ")+name);
+                    busy.set(false);
+                    UpdateMonitor.get(c).complete(branch,true);
+                    if(beta!=p.getBoolean("beta",false)) return;
+                    if(!manual && !p.getBoolean("checkUpdates",true)) return;
+                    consider(c,release,manual);
                 });
-            } catch(FileNotFoundException missing){
-                if(beta){
-                    p.edit().putLong(checked,System.currentTimeMillis()).apply();
-                    if(manual) UI.post(()->toast(c,tr("Тестовых выпусков пока нет","No beta releases yet")));
-                } else if(manual) error(caller,missing,true);
-            } catch(Exception e){ if(manual) error(caller,e,true); }
-            finally {busy.set(false);}
+            } catch(Exception e){
+                String failure=e instanceof FileNotFoundException?"HTTP 404":e.getClass().getSimpleName()+" · "+e.getMessage();
+                p.edit().putString("updateError."+branch,failure).apply();
+                UI.post(()->{
+                    busy.set(false);
+                    UpdateMonitor.get(c).complete(branch,false);
+                    if(!manual || !alive(caller) || beta!=p.getBoolean("beta",false)) return;
+                    if(beta && e instanceof FileNotFoundException)
+                        toast(c,tr("Тестовых выпусков пока нет","No beta releases yet"));
+                    else error(caller,e,true);
+                });
+            }
         },"Update check").start();
+        return true;
+    }
+
+    private static boolean eligible(Context c,Release r) {
+        PackageInfo installed=current(c);
+        return UpdatePolicy.accepts(installed.getLongVersionCode(),installed.versionName,r.code,r.name,r.beta);
+    }
+
+    static void restoreOffer(Context c) {
+        SharedPreferences p=prefs(c);
+        boolean beta=p.getBoolean("beta",false);
+        String branch=beta?"test":"main";
+        if(offer!=null || !p.contains("pending."+branch)) return;
+        try {
+            Release r=new Release(p.getString("metadata."+branch,""),beta);
+            if(r.name.equals(p.getString("pending."+branch,""))) consider(c,r,false);
+        } catch(Exception e){ p.edit().remove("pending."+branch).apply(); }
+    }
+
+    private static void consider(Context c,Release r,boolean manual) {
+        SharedPreferences p=prefs(c);
+        if(!eligible(c,r)){
+            cancelOffer(c);
+            p.edit().remove("pending."+r.branch).apply();
+            if(manual) toast(c,r.code<current(c).getLongVersionCode()?
+                    tr("Установлена более новая сборка. Дождитесь следующего выпуска.","Installed build is newer. Wait for the next release."):
+                    tr("Обновлений нет","Up to date"));
+            return;
+        }
+        if(!manual && (r.name.equals(p.getString("skippedVersion."+r.branch,"")) ||
+                r.name.equals(p.getString("later."+r.branch,"")))) return;
+        AlertDialog existing=prompt.get();
+        if(existing!=null && existing.isShowing()) return;
+        offer=r;
+        requested=manual;
+        requireStop=!manual;
+        p.edit().putString("pending."+r.branch,r.name).apply();
+        present(c);
+    }
+
+    private static boolean requested,opening,requireStop;
+    private static GwmSpeed probe;
+    private static Runnable waitForStop;
+    private static volatile boolean waiting;
+    static void cancelOffer(Context c) {
+        if(waitForStop!=null) UI.removeCallbacks(waitForStop);
+        if(probe!=null) probe.close();
+        probe=null;
+        offer=null;
+        waiting=opening=requested=false;
+        c.getSystemService(NotificationManager.class).cancel(NOTICE);
+    }
+
+    private static void present(Context c) {
+        if(waitForStop!=null) UI.removeCallbacks(waitForStop);
+        Release r=offer;
+        if(r==null) return;
+        SharedPreferences p=prefs(c);
+        if(r.beta!=p.getBoolean("beta",false) || (!requested && !p.getBoolean("checkUpdates",true))){
+            cancelOffer(c);
+            return;
+        }
+        GwmSpeed stream=((RecorderApp)c).lastSpeed;
+        if(stream!=null && stream.active()){
+            if(probe!=null){probe.close();probe=null;}
+        } else {
+            if(probe==null && requireStop) {probe=new GwmSpeed(c); probe.start();}
+            stream=probe;
+        }
+        // Automatic offers require an actual fresh zero, never a rounded or missing speed.
+        if(stream!=null && stream.kmh()>=0 && !stream.stationary()) requireStop=true;
+        if(requireStop && (stream==null || !stream.stationary())){
+            waiting=true;
+            waitForStop=()->present(c);
+            UI.postDelayed(waitForStop,500);
+            return;
+        }
+        waiting=false;
+        if(visible==null || !alive(visible)){
+            if(!opening) {
+                opening=true;
+                bringForward(c,tr("Доступно обновление ","Update available ")+r.name);
+            }
+            return;
+        }
+        MainActivity a=visible;
+        cancelOffer(c);
+        android.content.DialogInterface.OnCancelListener later=d->defer(p,r);
+        AlertDialog shown=new RecorderDialogBuilder(a).setTitle("CamRecorder "+version(a)+" → "+r.name)
+                .setMessage(r.notes).setPositiveButton(tr("Обновить","Update"),(d,i)->{
+                    p.edit().remove("pending."+r.branch).apply();
+                    download(a,r.name,r.code,r.url,r.hash,r.beta,false);
+                })
+                .setNegativeButton(tr("Позже","Later"),(d,i)->defer(p,r))
+                .setNeutralButton(tr("Пропустить","Skip"),(d,i)->p.edit().putString("skippedVersion."+r.branch,r.name)
+                        .remove("pending."+r.branch).apply()).show();
+        shown.setOwnerActivity(a);
+        shown.setOnCancelListener(later);
+        prompt=new java.lang.ref.WeakReference<>(shown);
+    }
+
+    private static void defer(SharedPreferences p,Release r) {
+        p.edit().putString("later."+r.branch,r.name).apply();
+    }
+
+    static void describe(Context c,StringBuilder out) {
+        SharedPreferences p=prefs(c);
+        boolean beta=p.getBoolean("beta",false),enabled=p.getBoolean("checkUpdates",true);
+        String branch=beta?"test":"main";
+        long last=p.getLong("lastCheck."+branch,0);
+        String failure=p.getString("updateError."+branch,"");
+        String latest=p.getString("latest."+branch,"");
+        boolean en=UiLanguage.english();
+        String status=UpdateMonitor.status(en);
+        if(waiting) status=tr("Предложение отложено до подтверждённой остановки","Offer waiting for a confirmed stop");
+        if(status.isEmpty() && !latest.isEmpty()){
+            if(latest.equals(p.getString("skippedVersion."+branch,""))) status=tr("Версия пропущена","Skipped");
+            else if(latest.equals(p.getString("later."+branch,""))) status=tr("До следующей поездки","Deferred until next trip");
+            else status=latest.equals(version(c))?tr("Обновлений нет","Up to date"):tr("Проверка завершена","Checked");
+        }
+        out.append(tr("\n\nОБНОВЛЕНИЯ","\n\nUPDATES"))
+           .append(tr("\nКанал · ","\nChannel · ")).append(beta?tr("Тестовый","Beta"):tr("Стабильный","Stable"))
+           .append(tr("\nАвтопроверка · ","\nAutomatic checks · ")).append(enabled?tr("Включена","On"):tr("Выключена","Off"))
+           .append(tr("\nИнтернет · ","\nInternet · ")).append(UpdateMonitor.internet(c,en))
+           .append(tr("\nGitHub · последняя попытка · ","\nGitHub · last attempt · "))
+           .append(!failure.isEmpty()?failure:last>0?tr("Успешно","Success"):"—")
+           .append(tr("\nУстановленная версия · ","\nInstalled · ")).append(version(c))
+           .append(tr("\nПоследняя доступная · ","\nLatest · ")).append(latest.isEmpty()?"—":latest)
+           .append(tr("\nПоследняя успешная проверка · ","\nLast successful check · ")).append(last>0?HardwareDiagnostics.time(last):"—")
+           .append(tr("\nСледующая проверка · ","\nNext check · ")).append(UpdateMonitor.nextCheck())
+           .append(tr("\nСтатус · ","\nStatus · ")).append(status.isEmpty()?"—":status);
     }
     static void catalog(MainActivity a,Runnable refresh){
         if(!busy.compareAndSet(false,true)){
@@ -234,6 +353,7 @@ public final class AppUpdates extends Activity {
                                 .setNegativeButton(android.R.string.cancel,null)
                                 .setPositiveButton(tr("Установить","Install"),(dialog,which)->{
                                     a.getSharedPreferences("recorder",MODE_PRIVATE).edit().putBoolean("beta",true).apply();
+                                    UpdateMonitor.get(a).configure(false);
                                     refresh.run();
                                     download(a,name,code,item.optString("apkUrl"),item.optString("sha256"),true,true);
                                 }).show();

@@ -150,6 +150,11 @@ QCarCam · входы	QCarCam · Inputs
 Источник видео	Video source
 Закрыть	Close
 Автозапись · GWM Adapter	Auto recording · GWM Adapter
+Включить автозапись	Enable auto recording
+Автозапись включена. Запись будет начинаться при каждом включении зажигания, даже после перезагрузки ГУ.	Auto recording enabled. Recording will start with the ignition on every trip, even after the head unit restarts.
+Отключить автозапись?	Disable auto recording?
+Если запись идёт, текущий ролик сохранится. В следующих поездках запись не начнётся, пока вы снова не включите автозапись.	If recording is in progress, the current clip will be saved. Recording will stay off on future trips until you enable it again.
+Отключить	Disable
 Отключить автозапись	Disable auto recording
 Остановить	Stop recording
 Разрешить камеру	Allow camera access
@@ -181,8 +186,6 @@ TXT в ГУ	TXT to head unit
 Выбрать папку USB	Select USB folder
  · папки созданы, доступ сохранён	 · Folders created and access saved
 Доступ к флешке	USB drive access
-Автозапись по зажиганию · GWM Adapter	Ignition-based recording · GWM Adapter
-Камеры H9 · запуск при включении зажигания, включая P. При выключении ролик сохраняется. Ожидание возобновляется после загрузки ГУ.	H9 cameras start with the ignition, including in Park. The current clip is saved when the ignition is switched off. Monitoring resumes after the head unit starts.
 Хранить на USB, дней	USB retention, days
 Писать в память ГУ без доступной флешки	Record to head unit if USB is unavailable
 Архив в памяти ГУ, ГиБ	Head unit archive limit, GiB
@@ -190,11 +193,10 @@ TXT в ГУ	TXT to head unit
 Дата и время на видео	Date and time on video
 Коррекция «рыбьего глаза» для 4 камер	Fisheye correction for four cameras
 H.265, если доступен	H.265 when available
-Запуск штатных камер H9 после загрузки ГУ	Start H9 cameras when the head unit boots
 Битрейт, Мбит/с	Bitrate, Mbps
 Частота, до кадров/с	Frame rate limit, fps
-При отключении USB кадры остаются в оперативной памяти до 10 с. Затем запись приостанавливается до подключения флешки. Если включён резерв, запись продолжится в ГУ. «Остановить» отменяет ожидание.\n«Происшествие» копирует вчерашние и сегодняшние ролики до нажатия. Без флешки доступные ролики сохраняются в ГУ. Копии удаляются только в разделе «Происшествия».	If USB disconnects, frames are buffered in RAM for up to 10 seconds. Recording then pauses until a drive is connected. If fallback is enabled, recording continues on the head unit. Stop cancels the wait.\n“Incident” copies yesterday’s and today’s clips up to the time you press it. Without USB, available clips are saved on the head unit. Delete copies separately under Incidents.
-\nДлина ролика и параметры видео применятся при следующем запуске записи. Режим запуска можно изменить после остановки.	\nClip length and video settings apply the next time recording starts. Stop recording to change the startup mode.
+При отключении USB кадры остаются в оперативной памяти до 10 с. Затем запись приостанавливается до подключения флешки. Если включён резерв, запись продолжится в ГУ.\n«Происшествие» сохраняет текущий ролик первым. Выберите период до нажатия или подождите 10 секунд, чтобы сохранить последние 30 минут. Без флешки доступные ролики сохраняются в ГУ. Копии удаляются только в разделе «Происшествия».	If USB disconnects, frames are buffered in RAM for up to 10 seconds. Recording then pauses until a drive is connected. If fallback is enabled, recording continues on the head unit.\n“Incident” saves the current clip first. Choose a period before the tap or wait 10 seconds to save the last 30 minutes. Without USB, available clips are saved on the head unit. Delete copies separately under Incidents.
+\nДлина ролика и параметры видео применятся при следующем запуске записи.	\nClip length and video settings apply the next time recording starts.
 Сменить папку USB	Change USB folder
 Настройки записи	Recording settings
 Применить	Apply
@@ -312,7 +314,8 @@ Android изменил имя на USB · 	Android changed the name on USB ·
 Недоступен каталог 	Directory unavailable 
 Происшествие · ждём завершения ролика	Incident · Waiting for the clip to finalize
 Не удалось завершить запрос	Could not complete the incident request
-Происшествие · записей за два дня нет	Incident · No recordings for the two-day window
+Происшествие · нет записей за выбранный период	Incident · No recordings in the selected period
+Происшествие · ролик сохранён	Incident · Clip saved
  · файлов 	 · Files 
 Ожидание USB · в ГУ 	Waiting for USB · In head unit storage 
 USB · не удалось удалить старый ролик	USB · Could not delete an old clip

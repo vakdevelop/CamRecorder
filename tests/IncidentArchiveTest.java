@@ -56,7 +56,71 @@ public final class IncidentArchiveTest {
         check(Arrays.equals(data,Files.readAllBytes(source.toPath())),"original unchanged");
     }
 
+    private static void rotatingDuringChoice() throws Exception {
+        File dir=Files.createTempDirectory("incident-rotation-").toFile();
+        LocalDateTime at=LocalDateTime.parse("2027-01-01T10:10:05.321");
+        File oldest=write(dir,ClipNames.name(at.minusHours(2),1,false),1);
+        File previous=write(dir,ClipNames.name(at.minusMinutes(8),1,false),2);
+        File current=write(dir,ClipNames.name(at.minusMinutes(3),1,false),3);
+        IncidentRequest request=IncidentRequest.begin(at,true);
+        request.enqueue(dir,true,true);
+        VideoArchive.reserveInternal(dir,3,1,0);
+        check(!oldest.exists() && previous.exists() && current.exists(),"keep recording during countdown");
+        request.release();
+    }
+
+    private static void eventWindows() throws Exception {
+        Path root=Files.createTempDirectory("incident-window-");
+        File gu=Files.createDirectory(root.resolve("clips")).toFile();
+        File usb=Files.createDirectory(root.resolve("usb")).toFile();
+        LocalDateTime at=LocalDateTime.parse("2027-01-01T00:10:05.321");
+        VideoArchive archive=new VideoArchive(gu,usb,7,at,m->{});
+        File current=write(usb,ClipNames.name(at.minusMinutes(2),1,false),1);
+        File boundary=write(usb,ClipNames.name(at.minusMinutes(32),1,false),2);
+        File old=write(usb,ClipNames.name(at.minusMinutes(44),1,false),3);
+        File future=write(usb,ClipNames.name(at.plusMinutes(1),1,false),4);
+        IncidentRequest request=IncidentRequest.begin(at,true);
+        request.enqueue(gu,false,true);
+        archive.run();
+        check(IncidentArchive.scan(usb,"usb").isEmpty(),"wait for keyframe");
+        request.closed(current.getName(),true);
+        archive.run();
+        File folder=new File(usb,"Incidents/01.01.2027_00-10-05");
+        check(folder.list().length==1 && new File(folder,current.getName()).isFile(),"current protected during countdown");
+        check(VideoArchive.hasIncident(gu),"window still pending");
+        File next=write(usb,ClipNames.name(at,1,false),7);
+        request.confirm(30);
+        archive.run();
+        check(folder.list().length==2 && new File(folder,boundary.getName()).isFile(),"midnight overlap included");
+        check(!new File(folder,old.getName()).exists() && !new File(folder,future.getName()).exists(),"exclude out of range");
+        check(!new File(folder,next.getName()).exists() && next.delete(),"exclude later segment in same second");
+        IncidentRequest second=IncidentRequest.begin(at.plusSeconds(2),true);
+        second.enqueue(gu,false,false);
+        second.confirm(60);
+        second.release(); // restart after a user-selected interval
+        archive.run();
+        List<IncidentArchive> events=IncidentArchive.scan(usb,"usb");
+        check(events.size()==2 && events.get(0).clips.size()==3,"independent hour on same day");
+        check(events.get(0).deleteCopies()==3 && folder.list().length==2,"delete one event");
+        IncidentRequest local=IncidentRequest.begin(at.plusMinutes(1),true);
+        local.confirm(15);
+        local.enqueue(gu,true,false);
+        write(gu,current.getName(),5);
+        write(gu,boundary.getName(),6);
+        check(archive.saveLocalIncidents(),"HU save");
+        check(archive.backupIncidents(()->true,(i,n,v)->{})==1,"timed HU backup");
+        check(IncidentArchive.scan(usb,"usb").get(0).clips.size()==1,"timed backup visible");
+        IncidentRequest fallback=IncidentRequest.begin(at.plusSeconds(4),true);
+        fallback.enqueue(gu,false,false);
+        fallback.release();
+        archive.run();
+        check(!VideoArchive.hasIncident(gu) && new File(usb,"Incidents/01.01.2027_00-10-09").list().length==4,
+                "pending countdown defaults to 30 minutes after restart");
+    }
+
     public static void main(String[] args) throws Exception {
+        rotatingDuringChoice();
+        eventWindows();
         backup();
         Path root=Files.createTempDirectory("cam-incident-");
         File gu=Files.createDirectory(root.resolve("clips")).toFile();

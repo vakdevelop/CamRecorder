@@ -24,6 +24,7 @@ public class RecorderApp extends Application {
     private static final String LAST_ERROR="failure.txt";
     @Override public void onCreate() {
         super.onCreate();
+        BootReceiver.migrateStartup(this);
         VideoArchive.duration=ClipStore::mediaDuration;
         VideoArchive.linkedFile=file->{
             try { return android.system.Os.stat(file.getPath()).st_nlink>1; }

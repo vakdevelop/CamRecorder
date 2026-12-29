@@ -32,6 +32,7 @@ final class UsbSegment implements UsbFrameWriter.Sink {
     // Last output only, read after the writer has joined.
     long frames,bytes,durationUs;
     boolean savedLocally;
+    String closedName;
 
     UsbSegment(Context context,ClipStore store,int minutes,int bitrate,CaptureTiming stats)
             throws IOException {
@@ -171,12 +172,13 @@ final class UsbSegment implements UsbFrameWriter.Sink {
                 muxer.stop();
                 muxer.release();
                 muxer=null;
-                store.finish(local,true);
+                closedName=store.finish(local,true).getName();
                 local=null;
             } else {
                 movie.flush(durationUs);
                 long before=System.nanoTime();
                 String name=usb.finish();
+                closedName=name;
                 stats.sync.since(before);
                 usb=null;
                 app.getSharedPreferences("recorder",Context.MODE_PRIVATE).edit().putString("lastClosed",

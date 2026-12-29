@@ -38,7 +38,7 @@ public final class ArchiveService extends Service {
         if(revision==checkedRevision && root.equals(checkedRoot)) return;
         boolean en=UiLanguage.english();
         String prefix=en?"Incidents · HU → USB":"Происшествия · ГУ → USB";
-        java.util.function.BooleanSupplier active=()->revision==backupRevision.get() && backupEnabled(prefs);
+        java.util.function.BooleanSupplier active=()->!deleting() && revision==backupRevision.get() && backupEnabled(prefs);
         int[] seen={0};
         try {
             int copied=archive.backupIncidents(active,(index,total,verify)->{
@@ -76,13 +76,27 @@ public final class ArchiveService extends Service {
     }
     private static volatile boolean transferring;
     static void incidentTask(Runnable task) { IO.execute(task); }
-    static boolean busy() { return transferring; }
+    private static final java.util.concurrent.atomic.AtomicInteger deletions=new java.util.concurrent.atomic.AtomicInteger();
+    private static boolean deleting(){return deletions.get()!=0;}
+    static boolean busy() { return transferring || deleting(); }
+
+    // Signal active copies immediately, but serialize deletion behind their cleanup.
+    static synchronized void deleteTask(Runnable task) {
+        deletions.incrementAndGet();
+        ManualTransfer job=running;
+        if(job!=null) job.cancelled=true;
+        IO.execute(()->{
+            try { task.run(); }
+            finally { deletions.decrementAndGet(); }
+        });
+    }
 
     private static volatile ManualTransfer running;
-    static ManualTransfer transferAll(Context context,boolean reverse,String only) {
+    static synchronized ManualTransfer transferAll(Context context,boolean reverse,java.util.Map<File,long[]> selected) {
+        if(deleting()) throw new IllegalStateException(UiLanguage.english()?"Deleting files":"Идёт удаление");
         ManualTransfer existing=running;
         if(existing!=null) return existing;
-        ManualTransfer job=new ManualTransfer(reverse,only);
+        ManualTransfer job=new ManualTransfer(reverse,null).restrictTo(selected);
         running=job;
         try {
             context.startForegroundService(new Intent(context,ArchiveService.class).putExtra("all",true));
@@ -93,7 +107,8 @@ public final class ArchiveService extends Service {
     private static final class MountedVolume implements ManualTransfer.Volume {
         private final Context context;
         private String id;
-        MountedVolume(Context context) { this.context=context; }
+        private final ManualTransfer job;
+        MountedVolume(Context context,ManualTransfer job) { this.context=context; this.job=job; }
         private RecorderStorage.Drive drive() {
             for(RecorderStorage.Drive d:RecorderStorage.drives(context)) {
                 if(d.volumeId==null || (id!=null && !id.equals(d.volumeId))) continue;
@@ -107,7 +122,13 @@ public final class ArchiveService extends Service {
             RecorderStorage.Drive d=drive();
             return d==null?null:RecorderStorage.openRecords(d,false).path();
         }
-        public void pause(long ms) { android.os.SystemClock.sleep(ms); }
+        public void pause(long ms) {
+            long end=android.os.SystemClock.elapsedRealtime()+ms;
+            while(!job.cancelled && ms>0){
+                android.os.SystemClock.sleep(Math.min(ms,100));
+                ms=end-android.os.SystemClock.elapsedRealtime();
+            }
+        }
     }
 
     static void transfer(Context context,String name,boolean sample) {
@@ -115,9 +136,11 @@ public final class ArchiveService extends Service {
                 .putExtra("moveClip",name).putExtra("sample",sample));
     }
 
-    static void kick(Context context) {
+    static void kick(Context context) { kick(context,false); }
+
+    private static void kick(Context context,boolean backupOnly) {
         try {
-            context.startForegroundService(new Intent(context, ArchiveService.class));
+            context.startForegroundService(new Intent(context, ArchiveService.class).putExtra("backupOnly",backupOnly));
         } catch (RuntimeException e) {
             status = "Перенос отложен · " + HardwareDiagnostics.error(e);
             if (VideoArchive.hasIncident(new ClipStore(context).internal())) incidentError(context,HardwareDiagnostics.error(e));
@@ -126,7 +149,7 @@ public final class ArchiveService extends Service {
     }
 
     static void retry(Context context) {
-        if(transferring) return;
+        if(busy()) return;
         File dir=new File(context.getFilesDir(),"clips");
         if(VideoArchive.pending(dir) || (checkedRevision!=backupRevision.get()
                 && backupEnabled(context.getSharedPreferences("recorder",MODE_PRIVATE))
@@ -159,6 +182,7 @@ public final class ArchiveService extends Service {
                 NotificationManager.IMPORTANCE_LOW));
         transferring = true;
         String selected=intent==null?null:intent.getStringExtra("moveClip");
+        boolean backupOnly=intent!=null && intent.getBooleanExtra("backupOnly",false);
         boolean all=intent!=null && intent.getBooleanExtra("all",false);
         ManualTransfer job=all?running:null;
         boolean sample=selected!=null && intent.getBooleanExtra("sample",false);
@@ -169,6 +193,11 @@ public final class ArchiveService extends Service {
             Context app = getApplicationContext();
             SharedPreferences prefs = app.getSharedPreferences("recorder", MODE_PRIVATE);
             try {
+                if(deleting() || (job!=null && job.cancelled)){
+                    status="Перенос остановлен";
+                    if(job!=null) job.stage="Остановлено";
+                    return;
+                }
                 ClipStore store = new ClipStore(app);
                 if (job==null && selected==null && running!=null) return;
                 if (job!=null) job.stage="Проверка архива ГУ";
@@ -202,23 +231,32 @@ public final class ArchiveService extends Service {
                     return;
                 }
                 if (job!=null) {
-                    status=job.run(store.internal(),store.samples(),new MountedVolume(app));
+                    status=job.run(store.internal(),store.samples(),new MountedVolume(app,job));
                     return;
                 }
                 ArchiveDirectory usb=destination(app);
                 if(usb==null) checkedRoot=null;
+                // A manual selection must not implicitly start a second, unrestricted transfer.
+                if(backupOnly && !VideoArchive.hasIncident(store.internal())) {
+                    if(usb!=null) backup(VideoArchive.forDestination(store.internal(),usb,VideoArchive.DEFAULT_DAYS,
+                            LocalDateTime.now(),progress).yieldToManual(()->running!=null || deleting()),usb,prefs,progress);
+                    return;
+                }
                 UsbRecording.recover(app,usb);
                 if (selected!=null) {
                     File local=sample?store.samples():store.internal();
                     VideoArchive.forDestination(local,usb,VideoArchive.DEFAULT_DAYS,LocalDateTime.now(),s -> {})
-                            .moveSelected(selected);
+                            .yieldToManual(ArchiveService::deleting).moveSelected(selected);
                     status="Ролик перенесён на USB · SHA-256 OK";
                     return;
                 }
                 VideoArchive.forDestination(store.internal(), usb, prefs.getInt("days", VideoArchive.DEFAULT_DAYS),
-                        LocalDateTime.now(), progress).yieldToManual(() -> running!=null).run();
+                        LocalDateTime.now(), progress).yieldToManual(() -> running!=null || deleting()).run();
             } catch (Exception e) {
-                if (selected==null && !all && VideoArchive.hasIncident(new ClipStore(app).internal())) {
+                if(e instanceof VideoArchive.TransferStopped || (job!=null && job.cancelled && e instanceof InterruptedIOException)) {
+                    status="Перенос остановлен";
+                    if(job!=null) job.stage="Остановлено";
+                } else if (selected==null && !all && VideoArchive.hasIncident(new ClipStore(app).internal())) {
                     status=RecorderStorage.hasMountedUsb(app)?"USB подключён":"Ожидание USB";
                     incidentError(app,HardwareDiagnostics.error(e));
                 } else status = (selected==null && !all?"Перенос отложен · ":"Ошибка переноса · ") + HardwareDiagnostics.error(e);
@@ -231,7 +269,7 @@ public final class ArchiveService extends Service {
                             " · попыток переноса "+job.attempts+" · файлов "+job.done+"/"+job.total+" · "+result).apply();
                     job.result=result;
                     running=null;
-                    if(backupEnabled(prefs) && checkedRevision!=backupRevision.get()) kick(app);
+                    if(backupEnabled(prefs) && checkedRevision!=backupRevision.get()) kick(app,true);
                 }
                 new Handler(Looper.getMainLooper()).post(() -> {
                     if (selected!=null) android.widget.Toast.makeText(app,UiLanguage.show(result),

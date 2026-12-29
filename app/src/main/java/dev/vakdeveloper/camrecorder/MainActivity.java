@@ -17,10 +17,12 @@ import java.util.*;
 import static dev.vakdeveloper.camrecorder.UiLanguage.show;
 
 public final class MainActivity extends Activity implements SurfaceHolder.Callback {
+    static final String CONFIRM_STOP="dev.vakdeveloper.camrecorder.CONFIRM_STOP";
+    private AlertDialog stopPrompt;
     private static final int GPS_PERMISSION=411;
     private static final int USB_PERMISSIONS_SETTINGS=410;
-    private static final int BG=0xff101b21, PANEL=0xff1d3037, TEXT=0xffedf6f7;
-    private static final int ACCENT=0xff82e3c8, DIM=0xffa2b8bf, STOP=0xffffa78e;
+    private static final int BG=RecorderStyle.BG, PANEL=RecorderStyle.PANEL, TEXT=RecorderStyle.TEXT;
+    private static final int ACCENT=RecorderStyle.PRIMARY, DIM=0xffa2b8bf, STOP=RecorderStyle.DANGER;
     private final Handler ui=new Handler(Looper.getMainLooper());
     private RecordingService service;
     private TextView status, hint, archiveStatus;
@@ -44,22 +46,21 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
     private final Runnable poll=new Runnable() {
         @Override public void run() { update(); ui.postDelayed(this,400); }
     };
-    private int dp(int v) { return Math.round(v*getResources().getDisplayMetrics().density); }
-    private TextView label(String s,int size,int color) {
+    int dp(int v) { return Math.round(v*getResources().getDisplayMetrics().density); }
+    TextView label(String s,int size,int color) {
         TextView v=new TextView(this); v.setText(show(s)); RecorderStyle.text(v,size); v.setTextColor(color);
         v.setGravity(Gravity.CENTER_VERTICAL); return v;
     }
     private void tint(Button b,int color) {
-        GradientDrawable bg=new GradientDrawable(); bg.setCornerRadius(dp(13)); bg.setColor(color);
-        b.setBackground(bg); b.setTextColor(color==PANEL?TEXT:BG);
+        RecorderStyle.action(b,color);
+        b.setPadding(dp(14),dp(5),dp(14),dp(5));
     }
-    private Button button(String title,View.OnClickListener click) {
-        Button b=new Button(this); RecorderStyle.action(b); b.setText(show(title));
-        b.setMinHeight(dp(52)); b.setMinimumHeight(dp(52)); b.setMinWidth(0); b.setMinimumWidth(0);
-        b.setPadding(dp(14),dp(5),dp(14),dp(5)); tint(b,PANEL); b.setOnClickListener(click);
+    Button button(String title,View.OnClickListener click) {
+        Button b=new Button(this); b.setText(show(title));
+        tint(b,PANEL); b.setOnClickListener(click);
         return b;
     }
-    private LinearLayout.LayoutParams flex(int w,int h,float weight) {
+    LinearLayout.LayoutParams flex(int w,int h,float weight) {
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(w,h,weight); p.setMargins(dp(4),dp(4),dp(4),dp(4)); return p;
     }
     @Override protected void attachBaseContext(Context base) {
@@ -93,10 +94,20 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         root.addView(archiveStatus);
         HorizontalScrollView actions=new HorizontalScrollView(this); actions.setFillViewport(true);
         LinearLayout row=new LinearLayout(this); actions.addView(row);
-        toggle=button("Начать запись",v -> toggle());
+        toggle=button(startLabel(),v -> toggle());
         incident=button("Происшествие",v -> {
             ArchiveService.incidentStatus("Происшествие · подготовка копии…",10000);
-            send(RecordingService.SAVE);
+            java.time.LocalDateTime at=java.time.LocalDateTime.now().truncatedTo(java.time.temporal.ChronoUnit.MILLIS);
+            IncidentRequest event=IncidentRequest.begin(at,true);
+            try {
+                startService(new Intent(this,RecordingService.class).setAction(RecordingService.SAVE)
+                        .putExtra("incidentAt",at.toString()));
+            } catch(RuntimeException e) {
+                event.release();
+                ArchiveService.incidentError(this,HardwareDiagnostics.error(e));
+                return;
+            }
+            incidentPeriod=IncidentDialogs.period(this,event,service!=null && service.recording());
             update();
         });
         tint(incident,STOP);
@@ -125,6 +136,15 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         foreground=true;
         super.onResume();
         AppUpdates.resumed(this);
+        if(CONFIRM_STOP.equals(getIntent().getAction())) {
+            getIntent().setAction(null);
+            if(BootReceiver.enabled(this)) confirmStop();
+        }
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
     }
 
     private boolean languageChanged;
@@ -214,24 +234,49 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
             selected=i; source.setText(labels[i]);
             getSharedPreferences("recorder",MODE_PRIVATE).edit().putString("source",options.get(i).toString()).apply();
             d.dismiss(); update();
-        }).setNegativeButton(show("Закрыть"),null).show();
+        }).show();
     }
     boolean captureActive() { return service!=null && service.active(); }
 
-    void enableAuto() {
-        getSharedPreferences("recorder",MODE_PRIVATE).edit().remove("source").apply();
+    private String startLabel() {
+        return BootReceiver.supported(this)?"Включить автозапись":"Начать запись";
+    }
+
+    private void enableAuto() {
+        SharedPreferences prefs=getSharedPreferences("recorder",MODE_PRIVATE);
+        boolean first=!prefs.getBoolean("autoNoticeShown",false);
+        prefs.edit().putBoolean("gwmAuto",true).remove("source").apply();
         refresh();
-        if (allowed()) BootReceiver.resumeAuto(this);
-        else requestCamera();
+        BootReceiver.resumeAuto(this);
+        if(first) {
+            Toast notice=Toast.makeText(this,show("Автозапись включена. Запись будет начинаться при каждом включении зажигания, даже после перезагрузки ГУ."),Toast.LENGTH_LONG);
+            notice.setGravity(Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL,0,dp(104));
+            notice.show();
+            prefs.edit().putBoolean("autoNoticeShown",true).apply();
+        }
+    }
+
+    private void confirmStop() {
+        if(stopPrompt!=null && stopPrompt.isShowing()) return;
+        stopPrompt=new RecorderDialogBuilder(this).destructive()
+                .setTitle(show("Отключить автозапись?"))
+                .setMessage(show("Если запись идёт, текущий ролик сохранится. В следующих поездках запись не начнётся, пока вы снова не включите автозапись."))
+                .setNegativeButton(show("Отмена"),null)
+                .setPositiveButton(show("Отключить"),(d,i)->{
+                    if(BootReceiver.enabled(this)) send(RecordingService.STOP);
+                }).show();
+
     }
     private void toggle() {
         if (service==null) return;
         if (service.active()) {
-            if (service.testing()) service.stopCheck(); else send(RecordingService.STOP);
+            if (service.testing()) service.stopCheck();
+            else if (service.automatic()) confirmStop();
+            else send(RecordingService.STOP);
             return;
         }
         if (!allowed()) { requestCamera(); return; }
-        if (BootReceiver.enabled(this)) { enableAuto(); return; }
+        if (BootReceiver.supported(this)) { enableAuto(); return; }
         if (options.isEmpty()) { refresh(); if (options.isEmpty()) { diagnostics(); return; } }
         startVideo();
     }
@@ -249,6 +294,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         service.check(new ArrayList<>(options.get(selected).ids),sample);
         update();
     }
+    private AlertDialog incidentPeriod;
     private void send(String action) {
         startService(new Intent(this,RecordingService.class).setAction(action));
     }
@@ -260,7 +306,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         if (!line.contentEquals(status.getText())) status.setText(line);
         status.setTextColor(rec?ACCENT:DIM);
         toggle.setEnabled(service!=null);
-        String action=busy?(service.automatic()?"Отключить автозапись":"Остановить"):allowed()?"Начать запись":"Разрешить камеру";
+        String action=busy?(service.automatic()?"Отключить автозапись":"Остановить"):allowed()?startLabel():"Разрешить камеру";
         action=show(action);
         if (!action.contentEquals(toggle.getText()) || toggle.getTag()==null) {
             toggle.setTag(action); toggle.setText(action); tint(toggle,busy?STOP:ACCENT);
@@ -280,6 +326,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
     }
     private void diagnostics() {
         if (isFinishing() || isDestroyed()) return;
+        if (stopPrompt!=null) stopPrompt.dismiss();
         if (diagnosticDialog!=null) diagnosticDialog.dismiss();
         Dialog dialog=new Dialog(this,android.R.style.Theme_Material_NoActionBar);
         diagnosticDialog=dialog;
@@ -292,7 +339,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         header.addView(label(probe()?"Доступ ГУ · 0.4":"Диагностика",RecorderStyle.TITLE,TEXT),flex(0,-2,1));
         if (probe()) header.addView(button("Разрешения",v -> ((RecorderApp)getApplication()).permissions(this)),flex(-2,-2,0));
         header.addView(button("Обновить",v -> diagnostics()),flex(-2,-2,0));
-        header.addView(button("Закрыть",v -> dialog.dismiss()),flex(-2,-2,0));
+        header.addView(RecorderStyle.close(this,v -> dialog.dismiss()),flex(-2,-2,0));
         body.addView(header);
         TextView detail=label("Проверяю оборудование ГУ…",RecorderStyle.BODY,TEXT);
         detail.setTextIsSelectable(true);
@@ -370,7 +417,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
                 if (!dialog.isShowing()) return;
                 diagnostics();
                 if (visible) new RecorderDialogBuilder(this).setTitle(show("Скорость USB"))
-                        .setMessage(show(text)).setPositiveButton(show("Закрыть"),null).show();
+                        .setMessage(show(text)).show();
             });
         },"USB speed test").start();
     }
@@ -385,7 +432,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
                 b.setText(title);
                 if (message==null || isFinishing() || isDestroyed()) return;
                 AlertDialog.Builder result=new RecorderDialogBuilder(this).setTitle(show("Экспорт диагностики"))
-                    .setMessage(show(message)).setPositiveButton(show("Закрыть"),null);
+                    .setMessage(show(message));
                 if (probe() && usb && !message.startsWith("Отчёт сохранён"))
                     result.setNeutralButton(show("Настроить USB"),(d,i) -> chooseUsb(report));
                 result.show();
@@ -444,7 +491,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
                     new RecorderDialogBuilder(this).setTitle(show("Доступ к флешке"))
                         .setMessage(show(message))
                         .setNeutralButton(show("Выбрать папку USB"),(dialog,index) -> openUsbPicker())
-                        .setPositiveButton(show("Закрыть"),null).show();
+                        .show();
                 }
             });
         },"Check USB folder").start();
@@ -462,7 +509,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
                 +"Распакуйте USB-архив в корень флешки или сохраните диагностику в память ГУ.";
         if (reason!=null) message+="\n\n"+reason;
         AlertDialog.Builder help=new RecorderDialogBuilder(this).setTitle(show("Доступ к флешке"))
-                .setMessage(show(message)).setPositiveButton(show("Закрыть"),null);
+                .setMessage(show(message));
         if (probe() && RecorderStorage.legacy() && !RecorderStorage.shared(this)) {
             help.setNeutralButton(show("Разрешения Android"),(d,i) -> {
                 Intent settingsIntent=new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
@@ -479,7 +526,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
     private void exportUsbReport(String report) {
         DiagnosticExport.toRemovable(this,report,message -> runOnUiThread(() -> {
             if (message!=null && !isDestroyed() && !isFinishing()) new RecorderDialogBuilder(this)
-                .setTitle(show("Экспорт диагностики")).setMessage(show(message)).setPositiveButton(show("Закрыть"),null).show();
+                .setTitle(show("Экспорт диагностики")).setMessage(show(message)).show();
         }));
     }
     private void usbResult(int result, Intent data) {
@@ -499,7 +546,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
                 runOnUiThread(() -> {
                     if (isDestroyed() || isFinishing()) return;
                     new RecorderDialogBuilder(this).setTitle(show("Доступ к флешке"))
-                        .setMessage(show(HardwareDiagnostics.error(e))).setPositiveButton(show("Закрыть"),null).show();
+                        .setMessage(show(HardwareDiagnostics.error(e))).show();
                 });
             }
         },"Configure USB folder").start();
@@ -522,6 +569,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         out.putString("pendingUsbReport",pendingUsbReport);
     }
     @Override protected void onDestroy() {
+        if (stopPrompt!=null) stopPrompt.dismiss();
         if (diagnosticDialog!=null) diagnosticDialog.dismiss();
         super.onDestroy();
     }
@@ -529,6 +577,8 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         super.onStart(); AppUpdates.started(this); ArchiveService.kick(this); bindService(new Intent(this,RecordingService.class),connection,BIND_AUTO_CREATE); ui.post(poll);
     }
     @Override protected void onStop() {
+        if(incidentPeriod!=null) { incidentPeriod.dismiss(); incidentPeriod=null; }
+        AppUpdates.stopped(this);
         ui.removeCallbacks(poll);
         if (service!=null) { service.stopCheck(); service.preview(null); }
         unbindService(connection); service=null; super.onStop();

@@ -22,7 +22,7 @@ final class VideoArchive {
     static final Pattern SAVE_MARKER = Pattern.compile(PREFIX + "\\.partial\\.mp4\\.keep");
     private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("uuuuMMdd_HHmmss_SSS", Locale.US)
             .withResolverStyle(java.time.format.ResolverStyle.STRICT);
-    private static final Pattern JOB = Pattern.compile("incident_[0-9]{8}_[0-9]{6}_[0-9]{3}(?:\\.hu)?\\.request");
+    private static final Pattern JOB = Pattern.compile("incident_[0-9]{8}_[0-9]{6}_[0-9]{3}(?:\\.m(?:15|30|60|120|180|360|720|1440))?(?:\\.hu)?\\.request");
     private final File internal;
     private final ArchiveDirectory usb;
     private final int days;
@@ -72,10 +72,15 @@ final class VideoArchive {
     static File incidents(File internal) { return new File(internal.getParentFile(),"incidents"); }
 
     static void request(File dir,LocalDateTime at,boolean local) throws IOException {
+        queue(dir,at,local,0);
+    }
+
+    static File queue(File dir,LocalDateTime at,boolean local,int minutes) throws IOException {
         ensureDir(dir);
-        File job = new File(dir, "incident_" + STAMP.format(at) + (local?".hu.request":".request"));
+        File job = new File(dir, "incident_" + STAMP.format(at) + (minutes==0?"":".m"+minutes) + (local?".hu.request":".request"));
         synchronized (LOCAL_FILES) {
             if (!job.createNewFile() && !job.isFile()) throw new IOException("Не удалось сохранить запрос");
+            return job;
         }
     }
 
@@ -177,31 +182,48 @@ final class VideoArchive {
     private void incident(File job, File[] local, List<ArchiveDirectory.Entry> dispensable) throws IOException {
         boolean hu=job.getName().endsWith(".hu.request");
         LocalDateTime at = incidentTime(job);
-        LocalDateTime since = at.toLocalDate().minusDays(1).atStartOfDay();
+        boolean legacy=IncidentRequest.minutes(job)==0;
+        IncidentRequest request=IncidentRequest.lookup(at);
+        if(request!=null && request.waitingForCut) {
+            progress.incident("Происшествие · ждём завершения ролика",false);
+            return;
+        }
+        boolean choosing=request!=null && request.choosing;
+        if(choosing && (request.copied!=null || request.priority==null)) return;
+        LocalDateTime since = IncidentRequest.since(job,at);
         // A cut may still be waiting for the next keyframe. The close schedules another pass.
-        for (File f : local) {
+        boolean identified=request!=null && request.priority!=null;
+        if(!identified) for (File f : local) {
             if (PARTIAL.matcher(f.getName()).matches() && !started(f).isAfter(at)
                     && started(f).isAfter(since.minusMinutes(10))) {
                 progress.incident("Происшествие · ждём завершения ролика",false);
                 return;
             }
         }
-        if (usbPending(since,at)) {
+        if (!identified && usbPending(since,at)) {
             progress.incident("Происшествие · ждём завершения ролика",false);
             return;
         }
-        String folderName = "Incident_" + at.toLocalDate();
+        String folderName = legacy?"Incident_"+at.toLocalDate():IncidentRequest.FOLDER.format(at);
         List<ArchiveDirectory.Entry> selected = new ArrayList<>();
-        if(!hu) for (ArchiveDirectory.Entry entry : archivedClips(usb))
-            if (eligible(entry, since, at)) selected.add(entry);
+        ArchiveDirectory.Entry priority=null;
+        boolean onlyCurrent=choosing && identified;
+        if(!hu) for (ArchiveDirectory.Entry entry : archivedClips(usb)) {
+            if(request!=null && request.priorityOnUsb && entry.name().equals(request.priority)) priority=entry;
+            else if (!onlyCurrent && (!identified || request.includes(entry.name())) && eligible(entry,since,at)) selected.add(entry);
+        }
         List<File> sources=clips(list(internal));
         File samples=new File(internal.getParentFile(),"samples");
         if(hu && samples.isDirectory() && !Files.isSymbolicLink(samples.toPath())) sources.addAll(clips(list(samples)));
         for (File file : sources) {
             ArchiveDirectory.Entry entry=new ArchiveDirectory.DirectEntry(file);
-            if (eligible(entry,since,at)) selected.add(entry);
+            if(request!=null && !request.priorityOnUsb && entry.name().equals(request.priority)) priority=entry;
+            else if (!onlyCurrent && (!identified || request.includes(entry.name())) && eligible(entry,since,at)) selected.add(entry);
         }
         selected.sort(Comparator.comparing(ArchiveDirectory.Entry::name,ClipNames.ORDER.reversed()));
+        if(priority!=null) selected.add(0,priority);
+        else if(identified)
+            throw new IOException("Не найден текущий ролик · "+request.priority);
         Set<String> saved=new HashSet<>();
         if (!selected.isEmpty()) {
             ArchiveDirectory dest=usb;
@@ -210,10 +232,18 @@ final class VideoArchive {
                 ensureDir(root);
                 dest=new ArchiveDirectory.Direct(root,true);
             }
+            if(!hu && !legacy) dest=dest.directory("Incidents");
             ArchiveDirectory folder = dest.directory(folderName);
             int index = 0;
             for (ArchiveDirectory.Entry entry : selected) {
                 progress.incident("Происшествие · " + (++index) + " из " + selected.size(),false);
+                if(entry==priority && request.copied!=null) {
+                    ArchiveDirectory.Entry checked=folder.find(request.copied);
+                    if(checked!=null && checked.size()==request.copiedBytes && checked.size()==entry.size()) {
+                        saved.add(request.copied);
+                        continue;
+                    }
+                }
                 String target=destinationName(entry,folder);
                 if (hu) preserveLocal((ArchiveDirectory.DirectEntry)entry,(ArchiveDirectory.Direct)folder,target);
                 else {
@@ -221,11 +251,35 @@ final class VideoArchive {
                     copy(entry, folder,target);
                 }
                 saved.add(target);
+                if(entry==priority) {
+                    request.copied=target;
+                    request.copiedBytes=entry.size();
+                }
             }
         }
+        if(choosing) {
+            if(!saved.isEmpty()) progress.incident("Происшествие · ролик сохранён",false);
+            return;
+        }
         if (!job.delete()) throw new IOException("Не удалось завершить запрос");
-        if(selected.isEmpty()) progress.incident("Происшествие · записей за два дня нет",true);
+        if(request!=null) request.release();
+        if(selected.isEmpty()) progress.incident("Происшествие · нет записей за выбранный период",true);
         else progress.saved(hu,saved.size(),folderName);
+    }
+
+    void saveSelected(ArchiveDirectory.Entry source,boolean local,String folderName) throws IOException {
+        LocalDateTime.parse(folderName,IncidentRequest.FOLDER);
+        if(!FINISHED.matcher(source.name()).matches() || isUsbActive(source.name()) || source.size()<=0)
+            throw new IOException("Ролик недоступен");
+        if(local) {
+            File root=incidents(internal);
+            ensureDir(root);
+            ArchiveDirectory.Direct dir=(ArchiveDirectory.Direct)new ArchiveDirectory.Direct(root,true).directory(folderName);
+            preserveLocal((ArchiveDirectory.DirectEntry)source,dir,destinationName(source,dir));
+        } else {
+            ArchiveDirectory dir=usb.directory("Incidents").directory(folderName);
+            copy(source,dir,destinationName(source,dir),()->{});
+        }
     }
 
     // A second directory entry survives unlinking the ordinary clip and costs
@@ -258,7 +312,8 @@ final class VideoArchive {
     boolean saveLocalIncidents() throws IOException {
         if(!internal.isDirectory()) return true;
         File[] files=list(internal);
-        for(File job:files) {
+        for(int i=files.length-1;i>=0;i--) {
+            File job=files[i];
             if(!JOB.matcher(job.getName()).matches() || !job.getName().endsWith(".hu.request")) continue;
             incident(job,files,Collections.emptyList());
             if(job.exists()) return false;
@@ -283,19 +338,21 @@ final class VideoArchive {
         }
         List<ArchiveDirectory.Entry> archived = archivedClips(usb);
         if (hasJob) {
-            // Any pending two-day window and all more recent recordings must survive
+            // Any pending event window and all more recent recordings must survive
             // space reclamation until their independent copies have been verified.
-            LocalDateTime earliest = now.toLocalDate().minusDays(1).atStartOfDay();
+            LocalDateTime earliest = now;
             for (File job : local) {
                 if (!JOB.matcher(job.getName()).matches() || job.getName().endsWith(".hu.request")) continue;
-                LocalDateTime first = incidentTime(job).toLocalDate().minusDays(1).atStartOfDay();
+                LocalDateTime first = IncidentRequest.since(job,incidentTime(job));
                 if (first.isBefore(earliest)) earliest = first;
             }
             List<ArchiveDirectory.Entry> dispensable = new ArrayList<>();
             for (ArchiveDirectory.Entry entry : archived)
                 if (!endsAfter(entry,earliest)) dispensable.add(entry);
             Set<ArchiveDirectory.Entry> removedForIncident = new HashSet<>(dispensable);
-            for (File job : local) {
+            // A recent incident must not wait behind a previous unfinished request.
+            for (int i=local.length-1;i>=0;i--) {
+                File job=local[i];
                 if (!JOB.matcher(job.getName()).matches() || job.getName().endsWith(".hu.request")) continue;
                 incident(job, local, dispensable);
                 if (job.exists()) return;
@@ -308,7 +365,7 @@ final class VideoArchive {
         while (entries.hasNext()) {
             ArchiveDirectory.Entry entry = entries.next();
             if (entry.name().endsWith("-save.mp4") || endsAfter(entry,cutoff)) continue;
-            if (hasRequest()) return;
+            if (manualPending.getAsBoolean() || hasRequest()) return;
             if (!entry.delete()) throw new IOException("USB · не удалось удалить старый ролик");
             entries.remove();
         }
@@ -389,6 +446,12 @@ final class VideoArchive {
             throw new IOException("Ролик уже перенесён или недоступен в ГУ");
     }
 
+    static final class TransferStopped extends InterruptedIOException {}
+    private boolean moving;
+    private void checkTransfer() throws TransferStopped {
+        if(moving && manualPending.getAsBoolean()) throw new TransferStopped();
+    }
+
     private boolean move(File file, List<ArchiveDirectory.Entry> archived) throws IOException {
         return move(file,archived,()->true);
     }
@@ -400,12 +463,18 @@ final class VideoArchive {
             if (!file.isFile()) return false; // Local rotation already removed this clip.
             if (!COPYING.add(file)) throw new IOException("Ролик уже переносится");
         }
+        moving=true;
         try {
+            checkTransfer();
             ArchiveDirectory.Entry source = new ArchiveDirectory.DirectEntry(file);
             String target=destinationName(source,usb);
+            checkTransfer();
             makeRoom(source, usb, archived,target);
-            copy(source, usb,target);
+            // Verify direct transfers while the file is still temporary. Cancellation
+            // during SHA-256 must leave neither a visible copy nor a missing source.
+            copy(source,usb,target,usb instanceof ArchiveDirectory.Direct ? ()->{} : null);
             synchronized (LOCAL_FILES) {
+                checkTransfer();
                 ArchiveDirectory.Entry verified=usb.find(target);
                 if (!valid.getAsBoolean() || !usb.mounted() || verified==null || verified.size()!=file.length())
                     throw new IOException("Флешка отключена");
@@ -415,6 +484,7 @@ final class VideoArchive {
             }
             return true;
         } finally {
+            moving=false;
             synchronized (LOCAL_FILES) {
                 COPYING.remove(file);
             }
@@ -427,10 +497,10 @@ final class VideoArchive {
         if (free >= required) return;
         if (usb.totalBytes() < required) throw new IOException("Флешка слишком мала для ролика");
         synchronized (LOCAL_FILES) {
-            List<LocalDateTime> incidents = new ArrayList<>();
+            List<File> incidents = new ArrayList<>();
             if (internal.isDirectory()) {
                 for (File file : list(internal))
-                    if (JOB.matcher(file.getName()).matches()) incidents.add(incidentTime(file));
+                    if (JOB.matcher(file.getName()).matches()) incidents.add(file);
             }
             List<ArchiveDirectory.Entry> remove = new ArrayList<>();
             for (ArchiveDirectory.Entry entry : archivedClips(usb)) {
@@ -456,12 +526,12 @@ final class VideoArchive {
             List<File> completed = clips(entries);
             long used = 0;
             for (File file : completed) used += file.length();
-            List<LocalDateTime> incidents = new ArrayList<>();
+            List<File> incidents = new ArrayList<>();
             for (File file : entries) {
                 if (PARTIAL.matcher(file.getName()).matches() && !Files.isSymbolicLink(file.toPath())) {
                     used += file.length();
                 }
-                if (JOB.matcher(file.getName()).matches()) incidents.add(incidentTime(file));
+                if (JOB.matcher(file.getName()).matches()) incidents.add(file);
             }
             long overLimit=used+needed-limit;
             long shortage=freeMargin+needed-dir.getUsableSpace();
@@ -486,9 +556,10 @@ final class VideoArchive {
 
     static java.util.function.Predicate<File> linkedFile=f->false;
 
-    private static boolean neededForIncident(ArchiveDirectory.Entry entry, List<LocalDateTime> incidents) {
-        for (LocalDateTime at : incidents) {
-            if (eligible(entry, at.toLocalDate().minusDays(1).atStartOfDay(), at)) return true;
+    private static boolean neededForIncident(ArchiveDirectory.Entry entry, List<File> incidents) {
+        for (File job : incidents) {
+            LocalDateTime at=incidentTime(job);
+            if (eligible(entry, IncidentRequest.since(job,at), at)) return true;
         }
         return false;
     }
@@ -513,6 +584,7 @@ final class VideoArchive {
         }
         if (free + reclaimable < required) throw new IOException("USB · освободите место для копии");
         for (ArchiveDirectory.Entry old : remove) {
+            checkTransfer();
             if (dir == usb && hasRequest()) throw new IOException("Приоритет у происшествия");
             if (!old.delete()) throw new IOException("USB · не удалось освободить место");
             oldestFirst.remove(old);
@@ -548,7 +620,7 @@ final class VideoArchive {
             for(IncidentArchive day:days) {
                 checkBackup();
                 if(!usb.mounted()) throw new IOException("USB");
-                ArchiveDirectory folder=usb.directory("Incident_"+day.date);
+                ArchiveDirectory folder=(day.legacy?usb:usb.directory("Incidents")).directory(day.name);
                 Map<LocalDateTime,List<ArchiveDirectory.Entry>> byTime=new HashMap<>();
                 for(ArchiveDirectory.Entry saved:archivedClips(folder)) {
                     byTime.computeIfAbsent(started(saved.name()).withNano(0),k->new ArrayList<>()).add(saved);
@@ -602,6 +674,7 @@ final class VideoArchive {
         try (InputStream in = file.read()) {
             int n;
             while ((n = in.read(buffer)) != -1) {
+                checkTransfer();
                 checkBackup();
                 if (out != null) out.write(buffer, 0, n);
                 received+=n;
@@ -668,6 +741,7 @@ final class VideoArchive {
                 checkBackup();
             }
             if (dir.find(name) != null) throw new IOException("USB · имя уже занято " + name);
+            checkTransfer();
             ArchiveDirectory.Entry completed = temp.rename(name);
             published = true;
             ArchiveDirectory.Entry saved=dir.find(name);

@@ -1,10 +1,10 @@
 {
-  "versionName": "1.4.0-beta.2",
+  "versionName": "1.4.0-beta.3",
   "versionCode": 34,
-  "apkUrl": "https://github.com/vakdevelop/CamRecorder/releases/download/v1.4.0-beta.2/CamRecorder-1.4.0-beta.2.apk",
-  "sha256": "ee9d7268a398e00b89b1b0145ca39cca380eccb911d7120e3b885a3aefafb4d2",
+  "apkUrl": "https://github.com/vakdevelop/CamRecorder/releases/download/v1.4.0-beta.3/CamRecorder-1.4.0-beta.3.apk",
+  "sha256": "a88e9ccf24b5440db15b028165bd47c002cfbafbf18cfd4eea20580e1486397c",
   "changelog": {
-    "en": "When USB storage connects, the app backs up incidents from the head unit with SHA-256 verification. Originals stay on the head unit. Matching copies are skipped. Progress appears above the buttons and the result is in diagnostics. Copy incidents to USB is enabled by default.",
-    "ru": "При подключении USB приложение копирует происшествия с ГУ, проверяет SHA-256 и сохраняет оригиналы в ГУ. Совпадающие копии пропускаются. Статус виден над кнопками, результат — в диагностике. Настройка «Копировать происшествия на USB» включена по умолчанию."
+    "en": "The archive now has All, HU and USB tabs, clip selection and separate incident deletion. Confirming deletion stops transfers. Dialog controls are consistent across screens. The recording button controls automatic recording. Choose the incident time range. Update checks retry when the internet becomes available.",
+    "ru": "В архиве появились вкладки «Все», «ГУ» и «USB», выбор роликов и отдельное удаление происшествий. При подтверждении удаления перенос останавливается. Кнопки в окнах оформлены единообразно. Кнопка записи управляет автозаписью. Для происшествия можно выбрать период. Приложение повторяет проверку обновлений при появлении интернета."
   }
 }

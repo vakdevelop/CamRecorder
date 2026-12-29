@@ -1,5 +1,13 @@
 [
   {
+    "versionName": "1.4.0-beta.3",
+    "versionCode": 34,
+    "apkUrl": "https://github.com/vakdevelop/CamRecorder/releases/download/v1.4.0-beta.3/CamRecorder-1.4.0-beta.3.apk",
+    "sha256": "a88e9ccf24b5440db15b028165bd47c002cfbafbf18cfd4eea20580e1486397c",
+    "ru": "В архиве появились вкладки «Все», «ГУ» и «USB», выбор роликов и отдельное удаление происшествий. При подтверждении удаления перенос останавливается. Кнопки в окнах оформлены единообразно. Кнопка записи управляет автозаписью. Для происшествия можно выбрать период. Приложение повторяет проверку обновлений при появлении интернета.",
+    "en": "The archive now has All, HU and USB tabs, clip selection and separate incident deletion. Confirming deletion stops transfers. Dialog controls are consistent across screens. The recording button controls automatic recording. Choose the incident time range. Update checks retry when the internet becomes available."
+  },
+  {
     "versionName": "1.4.0-beta.2",
     "versionCode": 34,
     "apkUrl": "https://github.com/vakdevelop/CamRecorder/releases/download/v1.4.0-beta.2/CamRecorder-1.4.0-beta.2.apk",

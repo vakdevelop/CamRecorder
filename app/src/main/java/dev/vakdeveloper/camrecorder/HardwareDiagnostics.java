@@ -117,6 +117,8 @@ final class HardwareDiagnostics {
            .append("\nИсточник — ").append(source).append("\nСостояние — ").append(status.split("\n",2)[0]);
         screens(app,window,out);
         if (!((RecorderApp)app.getApplicationContext()).accessProbe()) {
+            AppUpdates.describe(app,out);
+            out.append(DvrStatus.describe(app));
             boolean en=UiLanguage.english();
             Boolean applied=((RecorderApp)app).activeWarp;
             out.append(en?"\n\nFISHEYE CORRECTION":"\n\nКОРРЕКЦИЯ РЫБЬЕГО ГЛАЗА")

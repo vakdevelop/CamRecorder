@@ -173,14 +173,19 @@ public final class RecordingService extends Service {
         Intent request=intent==null && BootReceiver.enabled(this) ? BootReceiver.request(this) : intent;
         String action = request==null ? "" : request.getAction();
         if (SAVE.equals(action)) {
-            java.time.LocalDateTime at = java.time.LocalDateTime.now();
+            String stamp=intent.getStringExtra("incidentAt");
+            java.time.LocalDateTime at=stamp==null?java.time.LocalDateTime.now().truncatedTo(java.time.temporal.ChronoUnit.MILLIS)
+                    :java.time.LocalDateTime.parse(stamp);
+            IncidentRequest event=IncidentRequest.begin(at,false);
             worker.post(() -> {
                 try {
-                    VideoArchive.request(store.internal(), at, !RecorderStorage.hasMountedUsb(this));
+                    boolean cutting=encoder!=null && !checking && encoder.canCut();
+                    event.enqueue(store.internal(),!RecorderStorage.hasMountedUsb(this),cutting);
                     ArchiveService.incidentStatus("Происшествие · запрос сохранён",10000);
-                    if (encoder != null && !checking) encoder.requestCut();
+                    if (cutting) encoder.cutFor(event);
                     ArchiveService.kick(this);
                 } catch (Exception e) {
+                    event.release();
                     ArchiveService.incidentError(this,message(e));
                 }
                 if (!active) stopSelf(id);
@@ -197,7 +202,8 @@ public final class RecordingService extends Service {
                 worker.post(() -> arm(request));
             }
         } else if (STOP.equals(action)) {
-            if (automatic) getSharedPreferences("recorder",MODE_PRIVATE).edit().putBoolean("gwmAuto",false).apply();
+            getSharedPreferences("recorder",MODE_PRIVATE).edit().putBoolean("gwmAuto",false).apply();
+            UpdateMonitor.get(this).configure(false);
             worker.post(() -> finish(checking ? "Проверка прервана пользователем" : "Запись остановлена",true));
             return START_NOT_STICKY;
         } else if (!active) stopSelf(id);
@@ -208,6 +214,7 @@ public final class RecordingService extends Service {
         getSystemService(NotificationManager.class).notify(1,notice(text));
     }
     private void powerChanged(Intent source,IgnitionState.Mode mode,String detail) {
+        UpdateMonitor.signal(this,mode);
         boolean on=IgnitionState.capture(mode);
         String time=HardwareDiagnostics.time(System.currentTimeMillis());
         SharedPreferences prefs=getSharedPreferences("recorder",MODE_PRIVATE);
@@ -251,12 +258,16 @@ public final class RecordingService extends Service {
 
     private Notification notice(String text) {
         int f=PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT;
+        PendingIntent stop=automatic
+                ? PendingIntent.getActivity(this,2,new Intent(this,MainActivity.class)
+                        .setAction(MainActivity.CONFIRM_STOP).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP|Intent.FLAG_ACTIVITY_CLEAR_TOP),f)
+                : PendingIntent.getService(this,2,new Intent(this,RecordingService.class).setAction(STOP),f);
         return new Notification.Builder(this,CHANNEL)
             .setSmallIcon(android.R.drawable.presence_video_online).setContentTitle(UiLanguage.show(automatic?"CamRecorder · по зажиганию":"CamRecorder"))
             .setContentText(UiLanguage.show(text)).setOngoing(true).setOnlyAlertOnce(true)
             .setContentIntent(PendingIntent.getActivity(this,0,new Intent(this,MainActivity.class),f))
             .addAction(new Notification.Action.Builder(null,UiLanguage.show("Происшествие"),PendingIntent.getService(this,1,new Intent(this,RecordingService.class).setAction(SAVE),f)).build())
-            .addAction(new Notification.Action.Builder(null,UiLanguage.show(automatic?"Отключить автозапись":"Стоп"),PendingIntent.getService(this,2,new Intent(this,RecordingService.class).setAction(STOP),f)).build()).build();
+            .addAction(new Notification.Action.Builder(null,UiLanguage.show(automatic?"Отключить автозапись":"Стоп"),stop).build()).build();
     }
     private void arm(Intent intent) {
         if (!active) return;
