@@ -1,5 +1,13 @@
 [
   {
+    "versionName": "1.4.0-beta.4",
+    "versionCode": 34,
+    "apkUrl": "https://github.com/vakdevelop/CamRecorder/releases/download/v1.4.0-beta.4/CamRecorder-1.4.0-beta.4.apk",
+    "sha256": "d05fd4502d2f6bb901387028d720266e7dbc4764d13bb0fad2b58098c7e52850",
+    "ru": "Происшествия и отдельные ролики можно копировать между ГУ и USB с проверкой SHA-256. Оригиналы сохраняются. Архив остаётся открытым и обновляется при подключении и извлечении флешки. Все события раскрываются одинаково, даже с одним роликом. Копии сохраняют время записи.",
+    "en": "Copy an incident or a single clip between the HU and USB without deleting the original. Copies are verified with SHA-256. The archive stays open and refreshes when a USB drive is connected or removed. Every incident expands, even with one clip. Saved clips keep their recording time."
+  },
+  {
     "versionName": "1.4.0-beta.3",
     "versionCode": 34,
     "apkUrl": "https://github.com/vakdevelop/CamRecorder/releases/download/v1.4.0-beta.3/CamRecorder-1.4.0-beta.3.apk",

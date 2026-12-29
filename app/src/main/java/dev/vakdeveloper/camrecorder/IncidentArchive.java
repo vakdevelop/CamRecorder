@@ -77,6 +77,14 @@ final class IncidentArchive {
     }
 
 
+    IncidentArchive only(Clip clip) {
+        if(!clips.contains(clip)) throw new IllegalArgumentException("Clip outside incident");
+        IncidentArchive selected=new IncidentArchive(records,volume,folder,at);
+        selected.clips.add(clip);
+        selected.bytes=clip.size;
+        return selected;
+    }
+
     boolean valid(Clip clip) {
         File f=clip.file;
         return directory(records) && directory(folder.getParentFile()) && directory(folder) && folder.equals(f.getParentFile())

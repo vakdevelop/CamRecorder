@@ -101,7 +101,12 @@ public final class IncidentArchiveTest {
         archive.run();
         List<IncidentArchive> events=IncidentArchive.scan(usb,"usb");
         check(events.size()==2 && events.get(0).clips.size()==3,"independent hour on same day");
-        check(events.get(0).deleteCopies()==3 && folder.list().length==2,"delete one event");
+        IncidentArchive group=events.get(0);
+        IncidentArchive.Clip chosen=group.clips.get(1);
+        IncidentArchive single=group.only(chosen);
+        check(single.bytes==chosen.size && single.deleteCopies()==1 && !chosen.file.exists(),"only chosen incident clip");
+        check(group.valid(group.clips.get(0)) && group.valid(group.clips.get(2)),"other incident clips remain");
+        check(IncidentArchive.scan(usb,"usb").get(0).deleteCopies()==2 && folder.list().length==2,"delete remaining event");
         IncidentRequest local=IncidentRequest.begin(at.plusMinutes(1),true);
         local.confirm(15);
         local.enqueue(gu,true,false);
@@ -118,7 +123,39 @@ public final class IncidentArchiveTest {
                 "pending countdown defaults to 30 minutes after restart");
     }
 
+    private static void manualCopy() throws Exception {
+        Path root=Files.createTempDirectory("event-copy");
+        File hu=Files.createDirectory(root.resolve("clips")).toFile();
+        File usb=Files.createDirectory(root.resolve("Records")).toFile();
+        File folder=new File(VideoArchive.incidents(hu),"28.12.2026_16-25-00");
+        check(folder.mkdirs(),"make group");
+        write(folder,"CamRecorder_28.12.2026_16-20-00.mp4",1);
+        write(folder,"CamRecorder_28.12.2026_16-25-00.mp4",2);
+        IncidentArchive original=IncidentArchive.scan(VideoArchive.incidents(hu),"hu").get(0);
+        VideoArchive v=new VideoArchive(hu,usb,7,LocalDateTime.now(),m->{});
+        VideoArchive.BackupProgress quiet=(i,n,b)->{};
+        check(v.copyIncident(original.only(original.clips.get(0)),false,()->true,quiet)==1,"single to USB");
+        List<IncidentArchive> remote=IncidentArchive.scan(usb,"usb");
+        Set<IncidentArchive.Clip> matched=new HashSet<>();
+        v.matchIncident(original,remote,matched,()->true);
+        check(matched.size()==2 && matched.contains(original.clips.get(0)),"partial status");
+        check(v.copyIncident(original,false,()->true,quiet)==1,"only missing file");
+        check(v.copyIncident(original,false,()->true,quiet)==0,"no duplicates");
+        check(folder.list().length==2,"keeps originals");
+        IncidentArchive group=IncidentArchive.scan(usb,"usb").get(0);
+        check(group.clips.size()==2,"correct USB folder");
+        Files.write(group.clips.get(0).file.toPath(),new byte[]{9});
+        group=IncidentArchive.scan(usb,"usb").get(0);
+        matched.clear();
+        v.matchIncident(original,Collections.singletonList(group),matched,()->true);
+        check(matched.size()==2,"different contents not verified");
+        check(v.copyIncident(group,true,()->true,quiet)==1,"USB to HU avoids collision");
+        check(folder.list().length==3 && group.valid(group.clips.get(0)),"both originals kept");
+        check(v.copyIncident(group,true,()->true,quiet)==0,"reverse deduplication");
+    }
+
     public static void main(String[] args) throws Exception {
+        manualCopy();
         rotatingDuringChoice();
         eventWindows();
         backup();

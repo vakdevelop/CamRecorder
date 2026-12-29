@@ -210,17 +210,28 @@ public final class VideoArchiveTest {
             public boolean present(){return true;}
             public void pause(long ms){}
         };
-        String folder=IncidentRequest.FOLDER.format(NOW);
+        String folder="14.12.2026_10-05-00";
+        check(selected.setLastModified(1700000000000L),"set source modification time");
+        long modified=selected.lastModified();
         VideoArchive archive=new VideoArchive(hu,usb,7,NOW,s->{});
-        archive.saveSelected(new ArchiveDirectory.DirectEntry(selected),true,folder);
+        archive.saveSelected(new ArchiveDirectory.DirectEntry(selected),true);
         ManualTransfer move=new ManualTransfer(false,null).restrictTo(Collections.singletonMap(selected,
                 new long[]{selected.length(),selected.lastModified()}));
         move.run(hu,samples,disk);
         File moved=new File(usb,selected.getName());
         check(move.done==1 && keep.isFile() && !selected.exists() && moved.exists(),"only selected clip moved");
-        archive.saveSelected(new ArchiveDirectory.DirectEntry(moved),false,folder);
+        archive.saveSelected(new ArchiveDirectory.DirectEntry(moved),false);
         check(IncidentArchive.scan(VideoArchive.incidents(hu),"hu").size()==1 &&
                 IncidentArchive.scan(usb,"usb").size()==1 && moved.exists(),"both incident copies retained");
+        File huCopy=new File(new File(VideoArchive.incidents(hu),folder),selected.getName());
+        File usbCopy=new File(new File(usb,"Incidents/"+folder),selected.getName());
+        check(huCopy.isFile() && usbCopy.isFile(),"manual incident uses recording start on both drives");
+        check(huCopy.lastModified()==modified && moved.lastModified()==modified &&
+                usbCopy.lastModified()==modified,"preserve original modification time");
+        File other=Files.write(new File(usb,"CamRecorder_13.12.2026_23-59-59-2.mp4").toPath(),PAYLOAD).toFile();
+        archive.saveSelected(new ArchiveDirectory.DirectEntry(other),false);
+        check(new File(usb,"Incidents/13.12.2026_23-59-59/"+other.getName()).isFile(),
+                "each selected clip keeps its own date across midnight");
         ManualTransfer stale=new ManualTransfer(true,null).restrictTo(Collections.singletonMap(moved,
                 new long[]{moved.length()+1,moved.lastModified()}));
         try { stale.run(hu,samples,disk); throw new AssertionError("changed selection"); }

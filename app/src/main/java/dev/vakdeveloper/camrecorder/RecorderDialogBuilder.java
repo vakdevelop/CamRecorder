@@ -50,6 +50,45 @@ final class RecorderDialogBuilder extends AlertDialog.Builder {
         return super.create();
     }
 
+    // Use app-owned controls here: some head units recolour the platform
+    // positive button when a second dialog replaces the incident details.
+    static void confirmDeletion(Context c,String title,String message,Runnable confirmed){
+        LinearLayout panel=new LinearLayout(c);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        ScrollView scroll=new ScrollView(c);
+        TextView description=new TextView(c);
+        text(description,BODY);
+        description.setTextColor(TEXT);
+        description.setText(message);
+        description.setPadding(dp(c,24),dp(c,8),dp(c,24),dp(c,12));
+        scroll.addView(description);
+        panel.addView(scroll,new LinearLayout.LayoutParams(-1,-2,1));
+
+        LinearLayout bar=new LinearLayout(c);
+        bar.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
+        bar.setPadding(dp(c,16),dp(c,10),dp(c,16),dp(c,10));
+        panel.addView(bar);
+        Button cancel=new Button(c);
+        action(cancel,SECONDARY);
+        cancel.setText(UiLanguage.show("Отмена"));
+        bar.addView(cancel);
+        Button delete=new Button(c);
+        action(delete,DANGER);
+        delete.setText(UiLanguage.english()?"Delete":"Удалить");
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,-2);
+        lp.setMarginStart(dp(c,12));
+        bar.addView(delete,lp);
+
+        AlertDialog dialog=new RecorderDialogBuilder(c).setTitle(title).setView(panel).create();
+        cancel.setOnClickListener(v->dialog.cancel());
+        delete.setOnClickListener(v->{
+            if(!dialog.isShowing()) return;
+            dialog.dismiss();
+            confirmed.run();
+        });
+        dialog.show();
+    }
+
     private void style(AlertDialog dialog){
         Context c=dialog.getContext();
         GradientDrawable surface=new GradientDrawable();

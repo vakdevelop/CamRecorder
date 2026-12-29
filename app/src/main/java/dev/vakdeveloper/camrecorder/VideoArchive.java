@@ -267,10 +267,11 @@ final class VideoArchive {
         else progress.saved(hu,saved.size(),folderName);
     }
 
-    void saveSelected(ArchiveDirectory.Entry source,boolean local,String folderName) throws IOException {
-        LocalDateTime.parse(folderName,IncidentRequest.FOLDER);
+    void saveSelected(ArchiveDirectory.Entry source,boolean local) throws IOException {
         if(!FINISHED.matcher(source.name()).matches() || isUsbActive(source.name()) || source.size()<=0)
             throw new IOException("Ролик недоступен");
+        // Manual archiving has no button-press event. Use the recording's own timestamp.
+        String folderName=IncidentRequest.FOLDER.format(started(source.name()));
         if(local) {
             File root=incidents(internal);
             ensureDir(root);
@@ -612,7 +613,18 @@ final class VideoArchive {
     int backupIncidents(java.util.function.BooleanSupplier active,BackupProgress listener) throws IOException {
         File root=incidents(internal);
         if (usb==null || !root.exists()) return 0;
-        List<IncidentArchive> days=IncidentArchive.scan(root,"local");
+        return copyIncidents(IncidentArchive.scan(root,"local"),false,active,listener);
+    }
+
+    int copyIncident(IncidentArchive event,boolean toHu,java.util.function.BooleanSupplier active,
+                     BackupProgress listener) throws IOException {
+        if(toHu==event.records.equals(incidents(internal))) throw new IOException("Неверный источник");
+        if(usb==null || !usb.mounted()) throw new IOException("USB");
+        return copyIncidents(Collections.singletonList(event),toHu,active,listener);
+    }
+
+    private int copyIncidents(List<IncidentArchive> days,boolean toHu,java.util.function.BooleanSupplier active,
+                              BackupProgress listener) throws IOException {
         int total=0, copied=0, index=0;
         for(IncidentArchive day:days) total+=day.clips.size();
         backupActive=active;
@@ -620,7 +632,9 @@ final class VideoArchive {
             for(IncidentArchive day:days) {
                 checkBackup();
                 if(!usb.mounted()) throw new IOException("USB");
-                ArchiveDirectory folder=(day.legacy?usb:usb.directory("Incidents")).directory(day.name);
+                ArchiveDirectory base=toHu?new ArchiveDirectory.Direct(internal.getParentFile(),true).directory("incidents"):
+                        (day.legacy?usb:usb.directory("Incidents"));
+                ArchiveDirectory folder=base.directory(day.name);
                 Map<LocalDateTime,List<ArchiveDirectory.Entry>> byTime=new HashMap<>();
                 for(ArchiveDirectory.Entry saved:archivedClips(folder)) {
                     byTime.computeIfAbsent(started(saved.name()).withNano(0),k->new ArrayList<>()).add(saved);
@@ -635,23 +649,62 @@ final class VideoArchive {
                             started(source.name()).withNano(0),k->new ArrayList<>());
                     if(!candidates.isEmpty()) {
                         listener.show(current,count,true);
-                        if(alreadyCopied(source,candidates)) continue;
+                        if(alreadyCopied(source,candidates)) {
+                            if(!day.valid(clip) || !usb.mounted()) throw new IOException("USB");
+                            continue;
+                        }
                     }
                     String name=source.name();
                     for(int suffix=2;folder.find(name)!=null;suffix++) {
                         name=ClipNames.name(started(source.name()),suffix,source.name().endsWith("-save.mp4"));
                     }
-                    makeRoom(source,folder,Collections.emptyList(),name);
+                    // Never reclaim other recordings for a protected copy.
+                    ArchiveDirectory.Entry temp=folder.find(folder.temporaryName(name));
+                    if(temp!=null && !temp.delete()) throw new IOException("Не удалось удалить временную копию");
+                    if(folder.freeBytes()<source.size()+(toHu?(512L<<20):MARGIN))
+                        throw new IOException(toHu?"Недостаточно места в ГУ":"Недостаточно места на USB");
                     listener.show(current,count,false);
                     copy(source,folder,name,()->listener.show(current,count,true));
                     ArchiveDirectory.Entry saved=folder.find(name);
-                    if(saved==null || !day.valid(clip)) throw new IOException("USB");
+                    if(saved==null || !day.valid(clip) || !usb.mounted()) throw new IOException("USB");
                     candidates.add(saved);
                     copied++;
                 }
             }
             checkBackup();
             return copied;
+        } finally { backupActive=null; }
+    }
+
+    // Used off the UI thread only for matching timestamps and sizes on both drives.
+    void matchIncident(IncidentArchive local,List<IncidentArchive> drives,Set<IncidentArchive.Clip> matched,
+                       java.util.function.BooleanSupplier active) throws IOException {
+        Map<IncidentArchive.Clip,byte[]> hashes=new HashMap<>();
+        for(IncidentArchive day:drives) {
+            if(!day.name.equals(local.name)) continue;
+            for(IncidentArchive.Clip remote:day.clips) {
+                LocalDateTime time=started(remote.file.getName()).withNano(0);
+                for(IncidentArchive.Clip clip:local.clips) {
+                    if(clip.size!=remote.size || !time.equals(started(clip.file.getName()).withNano(0))) continue;
+                    if(!hashes.containsKey(clip)) hashes.put(clip,incidentDigest(local,clip,active));
+                    if(!hashes.containsKey(remote)) hashes.put(remote,incidentDigest(day,remote,active));
+                    if(Arrays.equals(hashes.get(clip),hashes.get(remote))) {
+                        matched.add(clip);
+                        matched.add(remote);
+                    }
+                }
+            }
+        }
+    }
+
+    private byte[] incidentDigest(IncidentArchive day,IncidentArchive.Clip clip,
+                          java.util.function.BooleanSupplier active) throws IOException {
+        if(!day.valid(clip) || clip.size<=0) throw new IOException(clip.file.getName());
+        backupActive=active;
+        try {
+            byte[] digest=read(new ArchiveDirectory.DirectEntry(clip.file),null);
+            if(!day.valid(clip)) throw new IOException(clip.file.getName());
+            return digest;
         } finally { backupActive=null; }
     }
 
@@ -741,6 +794,14 @@ final class VideoArchive {
                 checkBackup();
             }
             if (dir.find(name) != null) throw new IOException("USB · имя уже занято " + name);
+            // Set only a newly created copy, never an existing file or a hard link.
+            if(source instanceof ArchiveDirectory.DirectEntry && temp instanceof ArchiveDirectory.DirectEntry) {
+                long modified=((ArchiveDirectory.DirectEntry)source).file.lastModified();
+                if(modified>0) {
+                    try { ((ArchiveDirectory.DirectEntry)temp).file.setLastModified(modified); }
+                    catch(SecurityException ignored) { /* Some USB volumes restrict timestamp changes. */ }
+                }
+            }
             checkTransfer();
             ArchiveDirectory.Entry completed = temp.rename(name);
             published = true;

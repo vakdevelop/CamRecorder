@@ -24,6 +24,8 @@ public final class ArchiveService extends Service {
     private static final java.util.concurrent.atomic.AtomicLong backupRevision=new java.util.concurrent.atomic.AtomicLong(1);
     private static volatile long checkedRevision;
     private static File checkedRoot;
+    private static volatile long backupCompleted;
+    static long backupCompleted(){return backupCompleted;}
     static void invalidateBackup() { backupRevision.incrementAndGet(); }
 
     private static boolean backupEnabled(SharedPreferences prefs) {
@@ -47,6 +49,7 @@ public final class ArchiveService extends Service {
                 progress.show(prefix+" · "+phase+" "+index+"/"+total);
             });
             if(!active.getAsBoolean()) return;
+            if(copied>0) backupCompleted++;
             checkedRoot=root;
             checkedRevision=revision;
             if(seen[0]==0) return;
@@ -92,6 +95,7 @@ public final class ArchiveService extends Service {
     }
 
     private static volatile ManualTransfer running;
+    static ManualTransfer currentTransfer() { return running; }
     static synchronized ManualTransfer transferAll(Context context,boolean reverse,java.util.Map<File,long[]> selected) {
         if(deleting()) throw new IllegalStateException(UiLanguage.english()?"Deleting files":"Идёт удаление");
         ManualTransfer existing=running;
