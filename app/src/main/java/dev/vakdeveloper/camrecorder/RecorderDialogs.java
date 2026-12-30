@@ -58,31 +58,35 @@ final class RecorderDialogs {
         box.addView(languageRow);
         CheckBox updates=check(a,box,UiLanguage.english()?"Check for updates daily":"Проверять обновления раз в сутки","checkUpdates",true);
         boolean en=UiLanguage.english();
-        Button channel=new Button(a); RecorderStyle.action(channel);
+        Button channel=RecorderStyle.button(a,RecorderStyle.PANEL);
         String[] choices=en?new String[]{"Stable","Beta"}:new String[]{"Стабильный","Тестовый"};
         String title=en?"Update channel":"Канал обновлений";
+        boolean[] pendingBeta={prefs(a).getBoolean("beta",false)};
         Runnable refreshChannel=()->{
-            boolean beta=prefs(a).getBoolean("beta",false);
+            boolean beta=pendingBeta[0];
             channel.setText(title+" · "+choices[beta?1:0]);
             updates.setText(beta?(en?"Check on launch, at ignition and hourly during trips":"Проверять при запуске, включении зажигания и каждый час в поездке"):
                 (en?"Check for updates daily":"Проверять обновления раз в сутки"));
         };
         refreshChannel.run();
         channel.setOnClickListener(v -> new RecorderDialogBuilder(a).setTitle(title)
-            .setSingleChoiceItems(choices,prefs(a).getBoolean("beta",false)?1:0,(dialog,index)->{
-                prefs(a).edit().putBoolean("beta",index==1).apply();
+            .setSingleChoiceItems(choices,pendingBeta[0]?1:0,(dialog,index)->{
+                pendingBeta[0]=index==1;
                 refreshChannel.run();
                 dialog.dismiss();
-                AppUpdates.check(a,true);
             }).show());
         addAction(box,channel);
-        Button checkNow=new Button(a); RecorderStyle.action(checkNow);
+        Button checkNow=RecorderStyle.button(a,RecorderStyle.PANEL);
         checkNow.setText((UiLanguage.english()?"Check for updates":"Проверить обновления")+" · "+AppUpdates.version(a));
-        checkNow.setOnClickListener(v -> AppUpdates.check(a,true));
+        checkNow.setOnClickListener(v -> {
+            if(pendingBeta[0]!=prefs(a).getBoolean("beta",false))
+                Toast.makeText(a,en?"Apply the new channel first":"Сначала примените смену канала",Toast.LENGTH_SHORT).show();
+            else AppUpdates.check(a,true);
+        });
         addAction(box,checkNow);
-        Button versions=new Button(a); RecorderStyle.action(versions);
+        Button versions=RecorderStyle.button(a,RecorderStyle.PANEL);
         versions.setText(en?"Choose a test release":"Выбрать тестовый релиз");
-        versions.setOnClickListener(v -> AppUpdates.catalog(a,refreshChannel));
+        versions.setOnClickListener(v -> AppUpdates.catalog(a,()->{pendingBeta[0]=true;refreshChannel.run();}));
         addAction(box,versions);
 
         boolean captureActive=a.captureActive();
@@ -110,14 +114,15 @@ final class RecorderDialogs {
         RecorderStyle.text(info,RecorderStyle.BODY);
         info.setPadding(0,padding/2,0,0); box.addView(info);
         if (((RecorderApp)a.getApplication()).accessProbe()) {
-            Button usb=new Button(a); RecorderStyle.action(usb);
+            Button usb=RecorderStyle.button(a,RecorderStyle.PANEL);
             usb.setText(show(UsbFolder.configured(a)?"Сменить папку USB":"Настроить USB"));
             usb.setOnClickListener(view -> a.chooseUsb(null));
             addAction(box,usb);
         }
         new RecorderDialogBuilder(a).setTitle(show("Настройки записи")).setView(scroll).setNegativeButton(show("Отмена"),null)
             .setPositiveButton(show("Применить"),(d,i) -> {
-                SharedPreferences.Editor edit=prefs(a).edit().putBoolean("checkUpdates",updates.isChecked())
+                boolean changed=pendingBeta[0]!=prefs(a).getBoolean("beta",false);
+                SharedPreferences.Editor edit=prefs(a).edit().putBoolean("beta",pendingBeta[0]).putBoolean("checkUpdates",updates.isChecked())
                     .putInt("days",(Integer)days.getSelectedItem()).putBoolean("stamp",stamp.isChecked())
                     .putBoolean(GwmSpeed.KEY,speed.isChecked())
                     .putBoolean(GpsOverlay.KEY,gps.isChecked())
@@ -135,7 +140,8 @@ final class RecorderDialogs {
                 a.applyWarp();
                 if (speedWasEnabled!=speed.isChecked()) a.applySpeed();
                 if (gpsWasEnabled!=gps.isChecked()) a.applyGps(true);
-                if (wasEnabled!=updates.isChecked()) AppUpdates.auto(a);
+                if (changed || wasEnabled!=updates.isChecked()) AppUpdates.auto(a);
+                if(changed) AppUpdates.check(a,true);
                 ArchiveService.kick(a);
                 a.changeLanguage(language.getSelectedItemPosition()==1);
             }).show();

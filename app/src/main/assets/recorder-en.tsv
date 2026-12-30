@@ -368,7 +368,6 @@ mount.mkdirs недоступен	mount.mkdirs unavailable
 Профили не указаны · лимиты Android 9 · проверка при запуске	No profiles reported · Android 9 defaults · tested at startup
 Режимы битрейта	Bitrate modes
 Масштаб записи, %	Recording scale, %
-ГУ · пробный	Head unit · test
 Оригинал в ГУ будет удалён после проверки копии на USB.	The original on the head unit will be deleted after verifying the USB copy.
 Перенести на USB	Move to USB
 Ролик перенесён на USB	Video moved to USB
@@ -446,3 +445,32 @@ USB восстановлен	USB reconnected
 Скорость автомобиля на видео	Vehicle speed in video
 Ожидание USB для сохранения происшествия	Waiting for USB to save the incident
 Ошибка сохранения происшествия · 	Could not save incident · 
+Длительность	Duration
+ВИДЕОКОДЕРЫ	VIDEO ENCODERS
+Предпочтение · 	Preference · 
+ · до 	 · up to 
+Ширина	Width
+высота	height
+Массовый перенос	Batch transfer
+ · свободно 	 · free 
+Происшествие сохранено	Incident saved
+ГУ	HU
+кадров	frames
+кадр/с	fps
+попыток переноса	transfer attempts
+бит/с	bit/s
+Завершено	Completed
+Остановлено	Stopped
+перенесено	moved
+осталось	remaining
+ошибок	errors
+скопировано	copied
+уже на USB	already on USB
+копирование отложено	backup paused
+Проверка архива ГУ	Checking head unit archive
+Ожидание подключения исходной флешки	Waiting for the original USB drive
+Открытие USB	Opening USB
+Подсчёт роликов	Counting clips
+Завершение копирования	Finishing copy
+Перенос остановлен	Transfer stopped
+Происшествия ГУ → USB	Incidents HU → USB

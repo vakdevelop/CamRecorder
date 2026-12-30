@@ -1,7 +1,6 @@
 package dev.vakdeveloper.camrecorder;
 
 import android.app.*;
-import android.graphics.Color;
 import android.view.*;
 import android.widget.*;
 import java.io.*;
@@ -48,19 +47,22 @@ final class IncidentDialogs {
         scroll.addView(panel);
         TextView header=new TextView(a);
         RecorderStyle.text(header,RecorderStyle.BODY);
-        header.setText((recording?tr("Сначала сохранится текущий ролик. Запись продолжается.\n",
-                "The current clip is saved first. Recording continues.\n"):"")+
+        header.setText((recording?tr("Текущий ролик останется в архиве. Запись продолжается.\n",
+                "The current clip stays in the archive. Recording continues.\n"):"")+
                 tr("Сохранить записи за последние","Save recordings from the last"));
         panel.addView(header);
         TextView range=new TextView(a);
         RecorderStyle.text(range,RecorderStyle.BODY);
         int[] selected={IncidentRequest.DEFAULT};
         String save=tr("Сохранить","Save");
-        AlertDialog dialog=new RecorderDialogBuilder(a).automatic().setTitle(tr("Происшествие","Incident"))
-                .setView(scroll).setPositiveButton(save,null).create();
+        AlertDialog dialog=new RecorderDialogBuilder(a).setTitle(tr("Происшествие","Incident"))
+                .setView(scroll).setNegativeButton(tr("Отмена","Cancel"),(d,i)->d.cancel())
+                .setPositiveButton(save,null).create();
+        boolean[] cancelled={false};
+        dialog.setOnCancelListener(d->cancelled[0]=true);
         android.os.CountDownTimer timer=new android.os.CountDownTimer(10000,250) {
             public void onTick(long left) {
-                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setText(save+" ("+((left+999)/1000)+")");
+                RecorderDialogBuilder.control(dialog,AlertDialog.BUTTON_POSITIVE).setText(save+" ("+((left+999)/1000)+")");
             }
             public void onFinish() { dialog.dismiss(); }
         };
@@ -85,7 +87,7 @@ final class IncidentDialogs {
                 timer.cancel();
                 selected[0]=minutes;
                 render.run();
-                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setText(save);
+                RecorderDialogBuilder.control(dialog,AlertDialog.BUTTON_POSITIVE).setText(save);
             });
             row.addView(b,new LinearLayout.LayoutParams(0,-2,1));
         }
@@ -96,8 +98,16 @@ final class IncidentDialogs {
         dialog.setOnDismissListener(d->{
             timer.cancel();
             ArchiveService.incidentTask(()->{
-                try { event.confirm(selected[0]); }
-                catch(IOException e) { ArchiveService.incidentError(app,e.getMessage()); }
+                try {
+                    if(cancelled[0]) {
+                        event.cancel();
+                        ArchiveService.incidentStatus(tr("Сохранение отменено","Saving cancelled"),3000);
+                    } else event.confirm(selected[0]);
+                }
+                catch(IOException e) {
+                    ArchiveService.incidentError(app,e.getMessage());
+                    try { event.confirm(IncidentRequest.DEFAULT); } catch(IOException ignored) { }
+                }
                 ArchiveService.kick(app);
             });
         });
@@ -139,7 +149,7 @@ final class IncidentDialogs {
     static void clipMenu(Activity a,IncidentArchive day,IncidentArchive.Clip clip,ArchiveDialog archive) {
         String name=clip.file.getName();
         String title=tr("Происшествие","Incident")+"  ·  "+location(day)+"  ·  "+clipStamp(name)+"  ·  "+size(clip.size);
-        ArchiveDialog.clipMenu(a,title,()->withClip(a,day,clip,()->player(a,android.net.Uri.fromFile(clip.file))),
+        ArchiveDialog.clipMenu(a,title,()->withClip(a,day,clip,()->ClipPlayer.show(a,android.net.Uri.fromFile(clip.file))),
                 local(day)?tr("Копировать на USB","Copy to USB"):tr("Копировать в ГУ","Copy to HU"),
                 ()->copy(a,archive,day.only(clip)),null,
                 ()->withClip(a,day,clip,()->ArchiveDialog.selectExport(a,name,clip.file.getAbsolutePath())),
@@ -178,45 +188,43 @@ final class IncidentDialogs {
                 "   ·   "+tr("Роликов: ","Clips: ")+event.clips.size()+"   ·   "+size(event.bytes)+
                 "\nUSB · "+volume+"\n\n"+tr("Оригиналы останутся на месте. Проверенные копии будут пропущены.",
                         "Originals will be kept. Verified copies will be skipped.");
-        new RecorderDialogBuilder(a).setTitle(title).setMessage(description)
-                .setNegativeButton(UiLanguage.show("Отмена"),null)
-                .setPositiveButton(tr("Копировать","Copy"),(d,i)->{
-                    java.util.concurrent.atomic.AtomicBoolean cancelled=new java.util.concurrent.atomic.AtomicBoolean();
-                    AlertDialog progress=new RecorderDialogBuilder(a).setTitle(title).setCancelable(false)
-                            .setMessage(tr("Подготовка…","Preparing…"))
-                            .setNegativeButton(tr("Остановить","Stop"),(p,j)->cancelled.set(true)).show();
-                    ArchiveService.incidentTask(()->{
-                        String result;
-                        try {
-                            RecorderStorage.Drive drive=null;
-                            for(RecorderStorage.Drive candidate:RecorderStorage.drives(a))
-                                if(volume.equals(candidate.volumeId)) { drive=candidate; break; }
-                            if(drive==null || !available(a,event)) throw new IOException(tr("Накопитель недоступен","Drive unavailable"));
-                            File internal=new ClipStore(a).internal();
-                            if(!internal.isDirectory() && !internal.mkdirs() && !internal.isDirectory())
-                                throw new IOException(tr("Память ГУ недоступна","HU unavailable"));
-                            ArchiveDirectory.Direct usb=toHu?new ArchiveDirectory.Direct(event.records,true):RecorderStorage.openRecords(drive);
-                            VideoArchive copier=VideoArchive.forDestination(internal,usb,VideoArchive.DEFAULT_DAYS,java.time.LocalDateTime.now(),m->{});
-                            int count=copier.copyIncident(event,toHu,()->!cancelled.get(),(index,total,verify)->{
-                                String phase=verify?tr("Проверка","Verifying"):tr("Копирование","Copying");
-                                a.runOnUiThread(()->{ if(progress.isShowing()) progress.setMessage(phase+" · "+index+"/"+total); });
-                            });
-                            if(toHu && count>0) ArchiveService.invalidateBackup();
-                            result=tr("Скопировано: ","Copied: ")+count+tr(" · уже есть: "," · already present: ")+
-                                    (event.clips.size()-count)+" · SHA-256 OK";
-                        } catch(IOException | RuntimeException e) {
-                            result=cancelled.get()?tr("Копирование остановлено","Copy stopped"):
-                                    tr("Копирование не завершено · ","Copy incomplete · ")+HardwareDiagnostics.error(e);
-                        }
-                        String message=result;
-                        a.runOnUiThread(()->{
-                            if(!alive(a)) return;
-                            progress.dismiss();
-                            Toast.makeText(a,message,Toast.LENGTH_LONG).show();
-                            if(archive.visible()) archive.reload();
-                        });
+        RecorderDialogBuilder.confirm(a,title,description,tr("Копировать","Copy"),RecorderStyle.PRIMARY,()->{
+            java.util.concurrent.atomic.AtomicBoolean cancelled=new java.util.concurrent.atomic.AtomicBoolean();
+            AlertDialog progress=new RecorderDialogBuilder(a).destructive().setTitle(title).setCancelable(false)
+                    .setMessage(tr("Подготовка…","Preparing…"))
+                    .setPositiveButton(tr("Остановить","Stop"),(p,j)->cancelled.set(true)).show();
+            ArchiveService.incidentTask(()->{
+                String result;
+                try {
+                    RecorderStorage.Drive drive=null;
+                    for(RecorderStorage.Drive candidate:RecorderStorage.drives(a))
+                        if(volume.equals(candidate.volumeId)) { drive=candidate; break; }
+                    if(drive==null || !available(a,event)) throw new IOException(tr("Накопитель недоступен","Drive unavailable"));
+                    File internal=new ClipStore(a).internal();
+                    if(!internal.isDirectory() && !internal.mkdirs() && !internal.isDirectory())
+                        throw new IOException(tr("Память ГУ недоступна","HU unavailable"));
+                    ArchiveDirectory.Direct usb=toHu?new ArchiveDirectory.Direct(event.records,true):RecorderStorage.openRecords(drive);
+                    VideoArchive copier=VideoArchive.forDestination(internal,usb,VideoArchive.DEFAULT_DAYS,java.time.LocalDateTime.now(),m->{});
+                    int count=copier.copyIncident(event,toHu,()->!cancelled.get(),(index,total,verify)->{
+                        String phase=verify?tr("Проверка","Verifying"):tr("Копирование","Copying");
+                        a.runOnUiThread(()->{ if(progress.isShowing()) progress.setMessage(phase+" · "+index+"/"+total); });
                     });
-                }).show();
+                    if(toHu && count>0) ArchiveService.invalidateBackup();
+                    result=tr("Скопировано: ","Copied: ")+count+tr(" · уже есть: "," · already present: ")+
+                            (event.clips.size()-count)+" · SHA-256 OK";
+                } catch(IOException | RuntimeException e) {
+                    result=cancelled.get()?tr("Копирование остановлено","Copy stopped"):
+                            tr("Копирование не завершено · ","Copy incomplete · ")+HardwareDiagnostics.error(e);
+                }
+                String message=result;
+                a.runOnUiThread(()->{
+                    if(!alive(a)) return;
+                    progress.dismiss();
+                    Toast.makeText(a,message,Toast.LENGTH_LONG).show();
+                    if(archive.visible()) archive.reload();
+                });
+            });
+        });
     }
 
     private static void withClip(Activity a,IncidentArchive day,IncidentArchive.Clip clip,Runnable action) {
@@ -228,32 +236,6 @@ final class IncidentDialogs {
                 action.run();
             });
         },"Check incident clip").start();
-    }
-
-    static void player(Activity a,android.net.Uri uri) {
-        VideoView video=new VideoView(a);
-        FrameLayout frame=new FrameLayout(a);
-        frame.setBackgroundColor(Color.BLACK);
-        frame.addView(video,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));
-        Dialog dialog=new Dialog(a,android.R.style.Theme_Material_NoActionBar_Fullscreen);
-        Button exit=RecorderStyle.close(a,v->dialog.dismiss());
-        frame.addView(exit,new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.END));
-        dialog.setContentView(frame);
-        MediaController controls=new MediaController(a);
-        video.setMediaController(controls);
-        dialog.setCanceledOnTouchOutside(false);
-        dialog.setOnDismissListener(d->{
-            controls.hide();
-            video.stopPlayback();
-        });
-        video.setOnErrorListener((v,what,extra)->{
-            Toast.makeText(a,tr("Не удалось открыть ролик","Cannot play clip"),Toast.LENGTH_LONG).show();
-            dialog.dismiss();
-            return true;
-        });
-        dialog.show();
-        video.setVideoURI(uri);
-        video.start();
     }
 
     static int deleteChecked(Activity a,List<IncidentArchive> days) throws IOException {

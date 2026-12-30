@@ -50,43 +50,21 @@ final class RecorderDialogBuilder extends AlertDialog.Builder {
         return super.create();
     }
 
-    // Use app-owned controls here: some head units recolour the platform
-    // positive button when a second dialog replaces the incident details.
     static void confirmDeletion(Context c,String title,String message,Runnable confirmed){
-        LinearLayout panel=new LinearLayout(c);
-        panel.setOrientation(LinearLayout.VERTICAL);
-        ScrollView scroll=new ScrollView(c);
-        TextView description=new TextView(c);
-        text(description,BODY);
-        description.setTextColor(TEXT);
-        description.setText(message);
-        description.setPadding(dp(c,24),dp(c,8),dp(c,24),dp(c,12));
-        scroll.addView(description);
-        panel.addView(scroll,new LinearLayout.LayoutParams(-1,-2,1));
+        confirm(c,title,message,UiLanguage.english()?"Delete":"Удалить",DANGER,confirmed);
+    }
 
-        LinearLayout bar=new LinearLayout(c);
-        bar.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
-        bar.setPadding(dp(c,16),dp(c,10),dp(c,16),dp(c,10));
-        panel.addView(bar);
-        Button cancel=new Button(c);
-        action(cancel,SECONDARY);
-        cancel.setText(UiLanguage.show("Отмена"));
-        bar.addView(cancel);
-        Button delete=new Button(c);
-        action(delete,DANGER);
-        delete.setText(UiLanguage.english()?"Delete":"Удалить");
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,-2);
-        lp.setMarginStart(dp(c,12));
-        bar.addView(delete,lp);
+    static void confirm(Context c,String title,String message,String label,int color,Runnable confirmed){
+        RecorderDialogBuilder builder=new RecorderDialogBuilder(c);
+        if(color==DANGER) builder.destructive();
+        builder.setTitle(title).setMessage(message)
+                .setNegativeButton(UiLanguage.show("Отмена"),null)
+                .setPositiveButton(label,(dialog,which)->confirmed.run()).show();
+    }
 
-        AlertDialog dialog=new RecorderDialogBuilder(c).setTitle(title).setView(panel).create();
-        cancel.setOnClickListener(v->dialog.cancel());
-        delete.setOnClickListener(v->{
-            if(!dialog.isShowing()) return;
-            dialog.dismiss();
-            confirmed.run();
-        });
-        dialog.show();
+    // Before onShow the original holds the initial text. Afterwards update the visible control.
+    static Button control(AlertDialog dialog,int which) {
+        return dialog.findViewById(dialog.getButton(which).getId());
     }
 
     private void style(AlertDialog dialog){
@@ -97,15 +75,12 @@ final class RecorderDialogBuilder extends AlertDialog.Builder {
         dialog.getWindow().setBackgroundDrawable(surface);
         TextView message=dialog.findViewById(android.R.id.message);
         if(message!=null){text(message,BODY);message.setTextColor(TEXT);}
-        // Keep the original buttons so listeners and progress updates continue to work.
+        // Use the platform only to dispatch the original dialog callbacks and dismissal.
         java.util.List<Button> actions=new java.util.ArrayList<>();
         for(int id:new int[]{AlertDialog.BUTTON_NEUTRAL,AlertDialog.BUTTON_NEGATIVE,AlertDialog.BUTTON_POSITIVE}){
             Button b=dialog.getButton(id);
             if(b==null || b.getVisibility()!=View.VISIBLE) continue;
-            int color=id==AlertDialog.BUTTON_NEUTRAL?(stop?DANGER:PANEL):
-                    id==AlertDialog.BUTTON_NEGATIVE || passive?SECONDARY:destructive?DANGER:PRIMARY;
             actions.add(b);
-            action(b,color);
         }
         if(actions.isEmpty()) return;
         if(!(actions.get(0).getParent() instanceof LinearLayout)) return;
@@ -118,7 +93,16 @@ final class RecorderDialogBuilder extends AlertDialog.Builder {
         bar.setMinimumHeight(dp(c,72));
         bar.setBackgroundColor(BG);
         boolean space=false;
-        for(Button b:actions){
+        for(Button original:actions){
+            int id=original.getId();
+            int color=id==android.R.id.button3?(stop?DANGER:PANEL):
+                    id==android.R.id.button2 || passive?SECONDARY:destructive?DANGER:PRIMARY;
+            Button b=button(c,color);
+            b.setId(id);
+            b.setText(original.getText());
+            b.setEnabled(original.isEnabled());
+            original.setSoundEffectsEnabled(false);
+            b.setOnClickListener(v->original.performClick());
             if(!space && b.getId()!=android.R.id.button3){
                 bar.addView(new Space(c),new LinearLayout.LayoutParams(0,1,1));
                 space=true;

@@ -174,6 +174,13 @@ public final class ClipStore {
                 file.getFD().sync();
             }
             target = finalName(clip.file,false);
+            if(samples().equals(clip.file.getParentFile())) {
+                for(int i=1;;i++) {
+                    String name=ClipNames.name(VideoArchive.started(clip.file),i,false).replace(".mp4","-test.mp4");
+                    target=new File(samples(),name);
+                    if(!target.exists()) break;
+                }
+            }
             if (target.exists() || !clip.file.renameTo(target)) throw new IOException("Не удалось завершить ролик");
             ACTIVE.remove(clip.file);
             if (transfer) {

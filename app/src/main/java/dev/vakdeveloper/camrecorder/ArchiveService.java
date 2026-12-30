@@ -215,6 +215,7 @@ public final class ArchiveService extends Service {
                         backup(archive,destination,prefs,this);
                     }
                     public void saved(boolean local,int count,String folder) {
+                        backupCompleted++;
                         if(local) invalidateBackup();
                         String location=local?(UiLanguage.english()?"HU":"ГУ"):"USB";
                         String text=(UiLanguage.english()?"Incident saved · ":"Происшествие сохранено · ")+location+

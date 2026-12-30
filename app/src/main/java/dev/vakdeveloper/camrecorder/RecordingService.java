@@ -180,15 +180,14 @@ public final class RecordingService extends Service {
             worker.post(() -> {
                 try {
                     boolean cutting=encoder!=null && !checking && encoder.canCut();
-                    event.enqueue(store.internal(),!RecorderStorage.hasMountedUsb(this),cutting);
+                    if(!event.enqueue(store.internal(),!RecorderStorage.hasMountedUsb(this),cutting)) return;
                     ArchiveService.incidentStatus("Происшествие · запрос сохранён",10000);
                     if (cutting) encoder.cutFor(event);
                     ArchiveService.kick(this);
                 } catch (Exception e) {
                     event.release();
                     ArchiveService.incidentError(this,message(e));
-                }
-                if (!active) stopSelf(id);
+                } finally { if (!active) stopSelf(id); }
             });
         } else if (START.equals(action)) {
             if (!active) {

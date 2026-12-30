@@ -423,6 +423,8 @@ public final class SegmentEncoder {
         timing.waits=writer.waits;
     }
 
+    static final java.util.concurrent.atomic.AtomicLong completedSegments=new java.util.concurrent.atomic.AtomicLong();
+
     private void finishFile() throws Exception {
         if (clip == null && usb == null) return;
         if (lastLocalUs < 0) {
@@ -449,6 +451,7 @@ public final class SegmentEncoder {
                 clip = null;
                 reportVideo(lastLocalUs+framePeriodUs,false);
             }
+            completedSegments.incrementAndGet();
             timing=new CaptureTiming();
             lastLocalUs = -1;
         } catch (Exception failure) {

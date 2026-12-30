@@ -175,9 +175,10 @@ final class ArchiveDialog {
         java.time.format.DateTimeFormatter date=java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy   HH:mm:ss");
         for(SavedClip clip:files) {
             clip.onHu=clip.local(store);
-            clip.location=show(clip.sample(store)?"ГУ · пробный":clip.onHu?"ГУ":"USB");
+            clip.location=clip.onHu?tr("ГУ","HU"):"USB";
             clip.stamp=date.format(VideoArchive.started(clip.name))+
                     (ClipNames.index(clip.name)>1?"  №"+ClipNames.index(clip.name):"")+
+                    (ClipNames.diagnostic(clip.name)?tr("  ·  Диагностика","  ·  Diagnostic"):"")+
                     (clip.protectedClip()?tr("  ·  Защищён","  ·  Protected"):"");
             clip.amount=IncidentDialogs.size(clip.size);
         }
@@ -197,6 +198,9 @@ final class ArchiveDialog {
         return next;
     }
 
+    // Keep the target across overlapping refreshes (USB changes, segment completion).
+    private final Set<String> savedEvents=new HashSet<>();
+
     private void applySnapshot(Snapshot next) {
         int first=list.getFirstVisiblePosition();
         int offset=list.getChildCount()==0?0:list.getChildAt(0).getTop();
@@ -215,8 +219,26 @@ final class ArchiveDialog {
         pages=next.pages;
         data.incidents.warn(a);
         int target=page==USB && !usbAvailable()?ALL:page;
-        if(target!=page) { switchTo(target); return; }
-        switchTo(page);
+        boolean changedPage=target!=page;
+        if(!savedEvents.isEmpty() && !keepSelection) {
+            adapter.hideEvents=false;
+            switchTo(target);
+            int position=0;
+            for(int i=1;i<adapter.getCount();i++) {
+                ArchiveRow row=adapter.getItem(i);
+                if(row==null) break;
+                if(row.clip==null && !row.copies.isEmpty() && savedEvents.contains(row.copies.get(0).name)) {
+                    position=i;
+                    break;
+                }
+            }
+            savedEvents.clear();
+            list.setSelectionFromTop(position<=1?0:position,0);
+            return;
+        }
+        savedEvents.clear();
+        switchTo(target);
+        if(changedPage) return;
         if(keepSelection && clipCount()>0) {
             selectMode(true);
             for(ArchiveRow row:pages.get(page)) {
@@ -380,6 +402,7 @@ final class ArchiveDialog {
     }
     private boolean listening;
     private long lastBackup=ArchiveService.backupCompleted();
+    private long lastSegment=SegmentEncoder.completedSegments.get();
     private String storageKey;
     private final Runnable retryMount=()->{ if(visible()) reload(); };
     private final Runnable mediaChanged=()->{ if(visible()) reload(); };
@@ -408,12 +431,14 @@ final class ArchiveDialog {
             try {
                 String key=mountedVolumes();
                 long backup=ArchiveService.backupCompleted();
-                if((storageKey!=null && !storageKey.equals(key)) || lastBackup!=backup) {
+                long segment=SegmentEncoder.completedSegments.get();
+                if(segment!=lastSegment || (storageKey!=null && !storageKey.equals(key)) || lastBackup!=backup) {
                     list.removeCallbacks(mediaChanged);
                     list.postDelayed(mediaChanged,350);
                 }
                 storageKey=key;
                 lastBackup=backup;
+                lastSegment=segment;
             } catch(RuntimeException e) { android.util.Log.w("CamRecorder","Storage state",e); }
             list.postDelayed(this,2000);
         }
@@ -742,7 +767,7 @@ final class ArchiveDialog {
 
     private void menu(ArchiveRow row) {
         SavedClip clip=row.clip;
-        clipMenu(a,clip.label(),()->IncidentDialogs.player(a,clip.source.startsWith("content:")?
+        clipMenu(a,clip.label(),()->ClipPlayer.show(a,clip.source.startsWith("content:")?
                         Uri.parse(clip.source):Uri.fromFile(new File(clip.source))),
                 clip.onHu?tr("ГУ → USB","HU → USB"):tr("USB → ГУ","USB → HU"),
                 watched==null && (!clip.onHu || usbAvailable())?()->transfer(Collections.singletonList(clip),!clip.onHu):null,
@@ -790,8 +815,8 @@ final class ArchiveDialog {
         String title=reverse?tr("USB → ГУ","USB → HU"):tr("ГУ → USB","HU → USB");
         String warning=tr("Оригиналы будут удалены только после проверки копий.",
                 "Originals will be deleted only after copies are verified.");
-        if(reverse) warning+=tr("\nФайлы попадут в пробные записи ГУ. В памяти останется не менее 512 МиБ.",
-                "\nFiles go to HU test recordings. At least 512 MiB will remain free.");
+        if(reverse) warning+=tr("\nПосле переноса в ГУ останется не менее 512 МиБ свободного места.",
+                "\nAt least 512 MiB will remain free on the head unit.");
         new RecorderDialogBuilder(a).setTitle(title)
             .setMessage(tr("Роликов: ","Clips: ")+clips.size()+"  ·  "+IncidentDialogs.size(bytes)+"\n\n"+warning)
             .setNegativeButton(show("Отмена"),null)
@@ -801,12 +826,13 @@ final class ArchiveDialog {
     private void save(List<SavedClip> clips) {
         String location=clips.stream().allMatch(c->c.onHu)?tr("ГУ","HU"):
                 clips.stream().noneMatch(c->c.onHu)?"USB":tr("ГУ и USB","HU and USB");
-        new RecorderDialogBuilder(a).setTitle(tr("Копировать в происшествия","Copy to incidents"))
-                .setMessage(location+"  ·  "+tr("Роликов: ","Clips: ")+clips.size()+"\n\n"+
+        RecorderDialogBuilder.confirm(a,tr("Копировать в происшествия","Copy to incidents"),
+                location+"  ·  "+tr("Роликов: ","Clips: ")+clips.size()+"\n\n"+
                         tr("Копии сохранятся на тех же носителях. Оригиналы останутся в архиве.",
-                           "Copies will stay on their respective drives. Originals will remain in the archive."))
-                .setNegativeButton(show("Отмена"),null)
-                .setPositiveButton(tr("Копировать","Copy"),(d,i)->copyIncident(clips)).show();
+                           "Copies will stay on their respective drives. Originals will remain in the archive.")+
+                        (clips.size()>1?tr("\nКаждый ролик будет сохранён как отдельное событие.",
+                                           "\nEach clip will be saved as a separate incident."):""),
+                tr("Копировать","Copy"),RecorderStyle.PRIMARY,()->copyIncident(clips));
     }
 
     private void copyIncident(List<SavedClip> clips) {
@@ -816,6 +842,7 @@ final class ArchiveDialog {
         AlertDialog status=new RecorderDialogBuilder(a).setTitle(tr("Копирование в происшествия","Saving incident"))
                 .setView(progress).setCancelable(false).show();
         ArchiveService.incidentTask(()->{
+            Set<String> saved=new HashSet<>();
             int done=0;
             Map<File,ArchiveDirectory> drives=new HashMap<>();
             try {
@@ -846,6 +873,7 @@ final class ArchiveDialog {
                     if(source.size()!=clip.size) throw new IOException(clip.name);
                     VideoArchive.forDestination(store.internal(),usb,VideoArchive.DEFAULT_DAYS,VideoArchive.started(source.name()),s->{})
                             .saveSelected(source,clip.onHu);
+                    saved.add(IncidentRequest.FOLDER.format(VideoArchive.started(source.name())));
                     done++;
                     if(clip.onHu) ArchiveService.invalidateBackup();
                 } catch(IOException | RuntimeException e) {
@@ -857,6 +885,7 @@ final class ArchiveDialog {
             a.runOnUiThread(()->{
                 if(a.isDestroyed() || a.isFinishing()) return;
                 status.dismiss();
+                savedEvents.addAll(saved);
                 Toast.makeText(a,tr("Сохранено: ","Saved: ")+count+tr(" из "," of ")+clips.size(),Toast.LENGTH_LONG).show();
                 reload();
             });
@@ -871,8 +900,7 @@ final class ArchiveDialog {
     }
 
     private static Button storageTab(Activity a,int dp) {
-        Button tab=new Button(a,null,android.R.attr.buttonBarButtonStyle);
-        RecorderStyle.action(tab);
+        Button tab=RecorderStyle.button(a,RecorderStyle.PANEL);
         tab.setPadding(dp,0,dp,0);
         tab.setGravity(Gravity.CENTER);
         int accent=RecorderStyle.PRIMARY;
@@ -898,8 +926,7 @@ final class ArchiveDialog {
     }
 
     private static Button archiveAction(LinearLayout row,String title,int gap,Runnable action){
-        Button b=new Button(row.getContext(),null,android.R.attr.buttonBarButtonStyle);
-        RecorderStyle.action(b);
+        Button b=RecorderStyle.button(row.getContext(),RecorderStyle.PANEL);
         b.setText(title);
         b.setSingleLine();
         b.setOnClickListener(v->action.run());
@@ -1051,8 +1078,8 @@ final class ArchiveDialog {
                 text.setText(result==null?job.details():result);
                 if(result==null) bar.postDelayed(this,250);
                 else {
-                    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setVisibility(View.GONE);
-                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setText(show("Закрыть"));
+                    RecorderDialogBuilder.control(dialog,AlertDialog.BUTTON_NEUTRAL).setVisibility(View.GONE);
+                    RecorderDialogBuilder.control(dialog,AlertDialog.BUTTON_POSITIVE).setText(show("Закрыть"));
                 }
             }
         }.run();

@@ -304,7 +304,8 @@ public final class AppUpdates extends Activity {
         }
         out.append(tr("\n\nОБНОВЛЕНИЯ","\n\nUPDATES"))
            .append(tr("\nКанал · ","\nChannel · ")).append(beta?tr("Тестовый","Beta"):tr("Стабильный","Stable"))
-           .append(tr("\nАвтопроверка · ","\nAutomatic checks · ")).append(enabled?tr("Включена","On"):tr("Выключена","Off"))
+           .append(tr("\nАвтопроверка · ","\nAutomatic checks · ")).append(cameraOnly(c)?tr("Недоступна в сборке Camera2","Unavailable in Camera2 build"):
+                   enabled?tr("Включена","On"):tr("Выключена","Off"))
            .append(tr("\nИнтернет · ","\nInternet · ")).append(UpdateMonitor.internet(c,en))
            .append(tr("\nGitHub · последняя попытка · ","\nGitHub · last attempt · "))
            .append(!failure.isEmpty()?failure:last>0?tr("Успешно","Success"):"—")

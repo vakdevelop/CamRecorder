@@ -20,8 +20,7 @@ final class IncidentRequest {
     volatile boolean choosing,waitingForCut;
     String priority;
     boolean priorityOnUsb;
-    String copied;
-    long copiedBytes;
+    private boolean cancelled;
 
     boolean includes(String name) {
         // Clip names lose milliseconds. Exclude the next segment even if its
@@ -39,9 +38,22 @@ final class IncidentRequest {
     static IncidentRequest lookup(LocalDateTime at) { return live.get(at); }
     void release() { live.remove(at,this); }
 
-    synchronized void enqueue(File dir,boolean local,boolean cutting) throws IOException {
+    synchronized boolean enqueue(File dir,boolean local,boolean cutting) throws IOException {
+        if(cancelled) { release(); return false; }
         waitingForCut=cutting;
         file=VideoArchive.queue(dir,at,local,minutes);
+        return true;
+    }
+
+    // Serialized with archive work. Until confirmation only the request can exist.
+    synchronized void cancel() throws IOException {
+        if(!choosing) return;
+        if(file!=null) {
+            Files.deleteIfExists(file.toPath());
+            release();
+        }
+        cancelled=true;
+        choosing=false;
     }
 
     // Called on the same serial executor as archive copies, never from the UI thread.

@@ -45,7 +45,10 @@ final class HardwareDiagnostics {
                 String report=signals.isEmpty() ? out.toString() :
                     "Доступ ГУ 0.4 · "+time(System.currentTimeMillis())+"\n"+signals+"\n\n"+out;
                 thread.quitSafely();
-                ui.post(() -> callback.accept(report));
+                // Older saved measurements can contain Russian units even after switching languages.
+                String localized=UiLanguage.english()?UiLanguage.show(report)
+                        .replaceAll("(?<=\\d) с(?=\\s|$)", " s"):report;
+                ui.post(() -> callback.accept(localized));
             };
             try {
                 ((RecorderApp)app).inspect(worker,finish);

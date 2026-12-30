@@ -26,9 +26,12 @@ final class RecorderStyle {
 
     static int dp(Context c,int n){return Math.round(n*c.getResources().getDisplayMetrics().density);}
 
+    static Button button(Context c,int color) {
+        return button(c,color,false);
+    }
+
     static Button close(Context c,View.OnClickListener listener) {
-        Button b=new Button(c);
-        action(b,SECONDARY);
+        Button b=button(c,SECONDARY);
         b.setText("×");
         b.setTextSize(28);
         b.setContentDescription(UiLanguage.show("Закрыть"));
@@ -38,21 +41,32 @@ final class RecorderStyle {
         return b;
     }
 
-    static void action(Button b) {action(b,PANEL);}
 
     static void action(Button b,int color) {
+        action(b,color,new int[][]{{-android.R.attr.state_enabled},{}},new int[]{0xff213038,color});
+    }
+
+    // Keep the same drawable attached when the recorder changes state without a touch.
+    static Button recordingToggle(Context c) { return button(c,PRIMARY,true); }
+
+    private static Button button(Context c,int color,boolean recording) {
+        Button b=new Button(c,null,0);
+        if(recording) action(b,PRIMARY,new int[][]{{-android.R.attr.state_enabled},{android.R.attr.state_activated},{}},
+                new int[]{0xff213038,DANGER,PRIMARY});
+        else action(b,color);
+        return b;
+    }
+
+    private static void action(Button b,int color,int[][] states,int[] colors) {
         Context c=b.getContext();
-        int[][] states={{-android.R.attr.state_enabled},{}};
-        android.graphics.drawable.StateListDrawable shape=new android.graphics.drawable.StateListDrawable();
-        for(int i=0;i<states.length;i++){
-            GradientDrawable fill=new GradientDrawable();
-            fill.setCornerRadius(dp(c,12));
-            fill.setColor(i==0?0xff213038:color);
-            shape.addState(states[i],fill);
-        }
+        // Keep one shape attached for enabled, disabled and recording states.
+        GradientDrawable shape=new GradientDrawable();
+        shape.setCornerRadius(dp(c,12));
+        shape.setColor(new ColorStateList(states,colors));
         b.setBackgroundTintList(null);
         b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x38ffffff),shape,null));
-        b.setTextColor(new ColorStateList(states,new int[]{0xff85979e,color==PRIMARY || color==DANGER?BG:TEXT}));
+        b.setTextColor(new ColorStateList(new int[][]{{-android.R.attr.state_enabled},{}},
+                new int[]{0xff85979e,color==PRIMARY || color==DANGER?BG:TEXT}));
         b.setGravity(Gravity.CENTER);
         b.setMinimumHeight(dp(c,52));
         b.setMinWidth(dp(c,52));

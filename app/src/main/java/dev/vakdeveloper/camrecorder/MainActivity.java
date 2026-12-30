@@ -56,8 +56,8 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         b.setPadding(dp(14),dp(5),dp(14),dp(5));
     }
     Button button(String title,View.OnClickListener click) {
-        Button b=new Button(this); b.setText(show(title));
-        tint(b,PANEL); b.setOnClickListener(click);
+        Button b=RecorderStyle.button(this,PANEL); b.setText(show(title));
+        b.setPadding(dp(14),dp(5),dp(14),dp(5)); b.setOnClickListener(click);
         return b;
     }
     LinearLayout.LayoutParams flex(int w,int h,float weight) {
@@ -94,7 +94,10 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         root.addView(archiveStatus);
         HorizontalScrollView actions=new HorizontalScrollView(this); actions.setFillViewport(true);
         LinearLayout row=new LinearLayout(this); actions.addView(row);
-        toggle=button(startLabel(),v -> toggle());
+        toggle=RecorderStyle.recordingToggle(this);
+        toggle.setPadding(dp(14),dp(5),dp(14),dp(5));
+        toggle.setText(show(startLabel()));
+        toggle.setOnClickListener(v -> toggle());
         incident=button("Происшествие",v -> {
             ArchiveService.incidentStatus("Происшествие · подготовка копии…",10000);
             java.time.LocalDateTime at=java.time.LocalDateTime.now().truncatedTo(java.time.temporal.ChronoUnit.MILLIS);
@@ -302,15 +305,15 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         boolean busy=service!=null && service.active(), rec=service!=null && service.recording();
         String info=service==null?"Подключение…":service.status();
         String line=busy && service.automatic() && !rec ? "Автозапись · GWM Adapter" : info.split("\n",2)[0];
+        if(!allowed() && !busy) line=UiLanguage.english()?"Camera permission required":"Нет доступа к камере";
         line=show(line);
         if (!line.contentEquals(status.getText())) status.setText(line);
         status.setTextColor(rec?ACCENT:DIM);
         toggle.setEnabled(service!=null);
         String action=busy?(service.automatic()?"Отключить автозапись":"Остановить"):allowed()?startLabel():"Разрешить камеру";
         action=show(action);
-        if (!action.contentEquals(toggle.getText()) || toggle.getTag()==null) {
-            toggle.setTag(action); toggle.setText(action); tint(toggle,busy?STOP:ACCENT);
-        }
+        toggle.setActivated(busy);
+        if (!action.contentEquals(toggle.getText())) toggle.setText(action);
         SharedPreferences prefs=getSharedPreferences("recorder",MODE_PRIVATE);
         String progress=show(ArchiveService.displayStatus());
         if (!progress.contentEquals(archiveStatus.getText())) archiveStatus.setText(progress);
@@ -400,6 +403,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
                 .setMessage(show("Запись и проверка 16 МиБ…")).setNegativeButton(show("Скрыть"),null).show();
         new Thread(() -> {
             String result;
+            String error=null;
             try {
                 ArchiveDirectory usb=ArchiveService.destination(app);
                 String drive=usb instanceof ArchiveDirectory.Direct?
@@ -407,8 +411,12 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
                 result=drive+UsbSpeedTest.run(usb,prefs.getInt("mbps",4));
             } catch (Exception e) {
                 result="Ошибка теста USB · "+HardwareDiagnostics.error(e);
+                error=RecorderStorage.hasMountedUsb(app)?
+                        (UiLanguage.english()?"Check USB access and free space":"Проверьте доступ к флешке и свободное место"):
+                        (UiLanguage.english()?"Connect a USB drive":"Подключите флешку");
             } finally { UsbSpeedTest.running.set(false); }
             String text=HardwareDiagnostics.time(System.currentTimeMillis())+" · "+result;
+            String display=error==null?show(result):error;
             prefs.edit().putString("usbSpeed",text).apply();
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed()) return;
@@ -417,7 +425,7 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
                 if (!dialog.isShowing()) return;
                 diagnostics();
                 if (visible) new RecorderDialogBuilder(this).setTitle(show("Скорость USB"))
-                        .setMessage(show(text)).show();
+                        .setMessage(display).show();
             });
         },"USB speed test").start();
     }

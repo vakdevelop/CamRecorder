@@ -188,8 +188,8 @@ final class VideoArchive {
             progress.incident("Происшествие · ждём завершения ролика",false);
             return;
         }
-        boolean choosing=request!=null && request.choosing;
-        if(choosing && (request.copied!=null || request.priority==null)) return;
+        // The on-disk request protects the interval while the user can still cancel.
+        if(request!=null && request.choosing) return;
         LocalDateTime since = IncidentRequest.since(job,at);
         // A cut may still be waiting for the next keyframe. The close schedules another pass.
         boolean identified=request!=null && request.priority!=null;
@@ -207,10 +207,9 @@ final class VideoArchive {
         String folderName = legacy?"Incident_"+at.toLocalDate():IncidentRequest.FOLDER.format(at);
         List<ArchiveDirectory.Entry> selected = new ArrayList<>();
         ArchiveDirectory.Entry priority=null;
-        boolean onlyCurrent=choosing && identified;
         if(!hu) for (ArchiveDirectory.Entry entry : archivedClips(usb)) {
             if(request!=null && request.priorityOnUsb && entry.name().equals(request.priority)) priority=entry;
-            else if (!onlyCurrent && (!identified || request.includes(entry.name())) && eligible(entry,since,at)) selected.add(entry);
+            else if (!ClipNames.diagnostic(entry.name()) && (!identified || request.includes(entry.name())) && eligible(entry,since,at)) selected.add(entry);
         }
         List<File> sources=clips(list(internal));
         File samples=new File(internal.getParentFile(),"samples");
@@ -218,7 +217,7 @@ final class VideoArchive {
         for (File file : sources) {
             ArchiveDirectory.Entry entry=new ArchiveDirectory.DirectEntry(file);
             if(request!=null && !request.priorityOnUsb && entry.name().equals(request.priority)) priority=entry;
-            else if (!onlyCurrent && (!identified || request.includes(entry.name())) && eligible(entry,since,at)) selected.add(entry);
+            else if (!ClipNames.diagnostic(entry.name()) && (!identified || request.includes(entry.name())) && eligible(entry,since,at)) selected.add(entry);
         }
         selected.sort(Comparator.comparing(ArchiveDirectory.Entry::name,ClipNames.ORDER.reversed()));
         if(priority!=null) selected.add(0,priority);
@@ -237,13 +236,6 @@ final class VideoArchive {
             int index = 0;
             for (ArchiveDirectory.Entry entry : selected) {
                 progress.incident("Происшествие · " + (++index) + " из " + selected.size(),false);
-                if(entry==priority && request.copied!=null) {
-                    ArchiveDirectory.Entry checked=folder.find(request.copied);
-                    if(checked!=null && checked.size()==request.copiedBytes && checked.size()==entry.size()) {
-                        saved.add(request.copied);
-                        continue;
-                    }
-                }
                 String target=destinationName(entry,folder);
                 if (hu) preserveLocal((ArchiveDirectory.DirectEntry)entry,(ArchiveDirectory.Direct)folder,target);
                 else {
@@ -251,15 +243,7 @@ final class VideoArchive {
                     copy(entry, folder,target);
                 }
                 saved.add(target);
-                if(entry==priority) {
-                    request.copied=target;
-                    request.copiedBytes=entry.size();
-                }
             }
-        }
-        if(choosing) {
-            if(!saved.isEmpty()) progress.incident("Происшествие · ролик сохранён",false);
-            return;
         }
         if (!job.delete()) throw new IOException("Не удалось завершить запрос");
         if(request!=null) request.release();

@@ -1,5 +1,13 @@
 [
   {
+    "versionName": "1.4.0-beta.5",
+    "versionCode": 34,
+    "apkUrl": "https://github.com/vakdevelop/CamRecorder/releases/download/v1.4.0-beta.5/CamRecorder-1.4.0-beta.5.apk",
+    "sha256": "829eb372812618128f353c2dfa96c467b3e98e189e04582663bfa2843cdd5e2d",
+    "ru": "В проигрывателе появились пауза, перемотка, повтор и ускорение до 4×. Создание происшествия можно отменить в течение 10 секунд. Исправлены цвета кнопок, обозначение ГУ после копирования и обновление списка записей. Выбор канала обновлений сохраняется после нажатия «Применить».",
+    "en": "Pause, seek, replay and play clips at up to 4× speed. Cancel an incident within 10 seconds. Fixed button colors, HU labels after copying and archive refresh. The update channel changes only when you tap Apply."
+  },
+  {
     "versionName": "1.4.0-beta.4",
     "versionCode": 34,
     "apkUrl": "https://github.com/vakdevelop/CamRecorder/releases/download/v1.4.0-beta.4/CamRecorder-1.4.0-beta.4.apk",
