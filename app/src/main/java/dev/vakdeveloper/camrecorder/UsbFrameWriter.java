@@ -7,8 +7,10 @@ import java.util.concurrent.TimeUnit;
 
 /** One producer and one writer. Only the writer touches the active MP4. */
 final class UsbFrameWriter {
-    static final int MAX_BYTES=16*1024*1024, MAX_FRAMES=450;
-    static final int GRACE_MS=10_000;
+    static final int MAX_BYTES=40*1024*1024, MAX_FRAMES=1024;
+    // 30 s at 8 Mbit/s and 25 fps, plus the unfinished fragment and VBR headroom.
+    // Frames allocate only their actual encoded length.
+    static final int GRACE_MS=30_000;
     static final class Offline extends IOException {
         Offline() { super("USB · истекло время ожидания флешки"); }
     }
@@ -18,6 +20,9 @@ final class UsbFrameWriter {
         default void disconnect() {}
         default void abort() { disconnect(); }
         default void reopen(long firstUs) throws IOException { throw new IOException("USB"); }
+        default void fallback(long firstUs) throws IOException { throw new Offline(); }
+        default long fragmentStartUs() { return -1; }
+        default void recoveryEnded(long elapsedMs,int restored,int lost) {}
         default void finish() throws IOException {}
     }
 
@@ -41,7 +46,10 @@ final class UsbFrameWriter {
     private final ArrayDeque<Frame> history=new ArrayDeque<>();
     private final Thread worker;
     private final long graceNs;
-    private long deadlineNs;
+    private long deadlineNs,offlineNs,reopenedNs;
+    private long deliveredUs=-1;
+    private int restored;
+    private boolean pressure;
     private long recoverThroughUs;
     private volatile boolean recovering;
     private boolean reset;
@@ -65,23 +73,20 @@ final class UsbFrameWriter {
 
     synchronized void check() throws IOException {
         if (failure!=null) throw failure;
-        checkDeadline();
     }
 
     synchronized void disconnected() {
         if (closing || failure!=null) return;
         if (!recovering) {
-            deadlineNs=System.nanoTime()+graceNs;
-            recoverThroughUs=queue.isEmpty() ? -1 : queue.getFirst().timeUs;
+            offlineNs=System.nanoTime();
+            deadlineNs=offlineNs+graceNs;
+            reopenedNs=0;
+            pressure=false;
+            restored=0;
         }
         recovering=true;
         reset=true;
         notifyAll();
-    }
-
-    private void checkDeadline() throws IOException {
-        if (recovering && System.nanoTime()-deadlineNs>=0)
-            throw new Offline();
     }
 
     synchronized void submit(ByteBuffer data,int offset,int size,long timeUs,int flags) throws IOException {
@@ -91,9 +96,12 @@ final class UsbFrameWriter {
         while (true) {
             if (failure!=null) throw failure;
             if (closing) throw new IOException("USB · запись завершена");
-            checkDeadline();
             if (queue.size()+history.size()<MAX_FRAMES && pendingBytes<=MAX_BYTES-size) break;
-            if (recovering) throw new IOException("USB · буфер переподключения заполнен");
+            if (recovering) {
+                // Ask the writer to switch early rather than exceed the memory bound.
+                pressure=true;
+                notifyAll();
+            }
             if (!waited) { waits++; waited=true; }
             long left=deadline-System.nanoTime();
             if (left<=0) throw new IOException("USB · буфер заполнен, накопитель не успевает");
@@ -110,13 +118,14 @@ final class UsbFrameWriter {
         notifyAll();
     }
 
-    private void remember(Frame frame) {
-        if ((frame.flags & 1)!=0) {
+    private void remember(Frame frame,long fragmentStart) {
+        // Preserve every GOP still in the uncommitted fMP4 fragment for HU fallback.
+        if ((frame.flags & 1)!=0 && (fragmentStart<0 || frame.timeUs==fragmentStart)) {
             history.clear();
             pendingBytes-=historyBytes;
             historyBytes=0;
         }
-        if (historyBytes+frame.bytes.capacity()>MAX_BYTES/4 || history.size()>=100) {
+        if (historyBytes+frame.bytes.capacity()>MAX_BYTES/4 || history.size()>=160) {
             // A broken encoder may skip keyframes. Never grow the replay window indefinitely.
             pendingBytes-=historyBytes;
             history.clear();
@@ -131,10 +140,17 @@ final class UsbFrameWriter {
 
     private synchronized void retryDelay() throws InterruptedException {
         // New frames wake submitters, but must not cause a mount probe per frame.
-        long next=System.nanoTime()+250_000_000L;
+        long now=System.nanoTime();
+        long next=now+Math.min(250_000_000L,deadlineNs-now);
         long left;
-        while (!closing && !reset && (left=next-System.nanoTime())>0)
+        while (!closing && !pressure && !reset && (left=next-System.nanoTime())>0)
             TimeUnit.NANOSECONDS.timedWait(this,left);
+    }
+
+    private void endRecovery(Sink sink,int lost) {
+        recovering=false;
+        long until=reopenedNs==0 ? System.nanoTime() : reopenedNs;
+        sink.recoveryEnded(TimeUnit.NANOSECONDS.toMillis(until-offlineNs),restored,lost);
     }
 
     private void run(Sink sink) {
@@ -146,6 +162,11 @@ final class UsbFrameWriter {
                 boolean detach;
                 synchronized (this) {
                     while (queue.isEmpty() && !closing && !reset) wait();
+                    // Unmount broadcasts can arrive late, after fallback opened the HU.
+                    if (reset && !sink.recoverable()) {
+                        recovering=reset=false;
+                        continue;
+                    }
                     detach=reset;
                     if (detach) {
                         reset=false;
@@ -153,9 +174,13 @@ final class UsbFrameWriter {
                         historyBytes=0;
                     }
                     frame=queue.peekFirst();
-                    if (!detach && frame==null) break;
+                    if (!detach && frame==null) {
+                        if (offline) throw new Offline();
+                        break;
+                    }
                 }
                 if (detach) {
+                    reopenedNs=0;
                     sink.disconnect();
                     offline=true;
                     retryDelay();
@@ -163,15 +188,31 @@ final class UsbFrameWriter {
                 }
                 if (offline) {
                     if ((frame.flags & 1)==0) throw new IOException("USB · нет ключевого кадра в буфере");
-                    synchronized (this) { checkDeadline(); }
-                    try {
-                        origin=frame.timeUs;
-                        sink.reopen(origin);
+                    boolean expired;
+                    synchronized (this) { expired=pressure || System.nanoTime()-deadlineNs>=0; }
+                    origin=frame.timeUs;
+                    // Only this thread decides the timeout. The producer must keep
+                    // submitting while the writer opens the HU and drains the backlog.
+                    if (!expired) {
+                        try {
+                            sink.reopen(origin);
+                            offline=false;
+                        } catch (IOException unavailable) {
+                            synchronized (this) { expired=closing || pressure || System.nanoTime()-deadlineNs>=0; }
+                            if (!expired) {
+                                retryDelay();
+                                continue;
+                            }
+                        }
+                    }
+                    if (expired) {
+                        sink.fallback(origin);
                         offline=false;
-                    } catch (IOException unavailable) {
-                        synchronized (this) { if (closing) throw unavailable; }
-                        retryDelay();
-                        continue;
+                    }
+                    synchronized (this) {
+                        reopenedNs=System.nanoTime();
+                        recoverThroughUs=queue.getLast().timeUs;
+                        if (!sink.recoverable()) reset=false;
                     }
                 }
                 // Never hold the queue lock while the USB filesystem is busy.
@@ -185,11 +226,13 @@ final class UsbFrameWriter {
                     continue;
                 }
                 synchronized (this) {
-                    if (reset) continue; // Removal raced a write. Replay the in-flight sample too.
-                    // Replaying a keyframe alone is not progress past a failed write.
-                    if (frame.timeUs>=recoverThroughUs) recovering=false;
+                    if (reset && sink.recoverable()) continue; // Replay the in-flight sample too.
+                    reset=false;
+                    if (recovering && frame.timeUs>deliveredUs) restored++;
+                    deliveredUs=Math.max(deliveredUs,frame.timeUs);
+                    if (recovering && frame.timeUs>=recoverThroughUs) endRecovery(sink,0);
                     queue.removeFirst();
-                    if (sink.recoverable()) remember(frame);
+                    if (sink.recoverable()) remember(frame,sink.fragmentStartUs());
                     else pendingBytes-=frame.bytes.capacity();
                     notifyAll();
                 }
@@ -198,7 +241,17 @@ final class UsbFrameWriter {
         } catch (Exception error) {
             synchronized (this) {
                 failure=error instanceof IOException ? (IOException)error : new IOException("USB · "+error,error);
+                if (recovering) {
+                    int lost=0;
+                    // Include the previous unfinished MP4 fragment if it cannot be replayed.
+                    long uncommitted=sink.fragmentStartUs();
+                    for (Frame pending:queue) {
+                        if (pending.timeUs>deliveredUs || (uncommitted>=0 && pending.timeUs>=uncommitted)) lost++;
+                    }
+                    endRecovery(sink,lost);
+                }
                 queue.clear();
+                history.clear();
                 notifyAll();
             }
             sink.abort();

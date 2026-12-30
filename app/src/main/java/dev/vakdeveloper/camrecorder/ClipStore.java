@@ -77,13 +77,17 @@ public final class ClipStore {
     }
 
     Clip beginInternal(int minutes, int bitrate) throws IOException {
+        return beginInternal(minutes,bitrate,LocalDateTime.now());
+    }
+
+    Clip beginInternal(int minutes, int bitrate, LocalDateTime start) throws IOException {
         synchronized (LOCK) {
             File dir = internal();
             if (!dir.isDirectory() && !dir.mkdirs() && !dir.isDirectory())
                 throw new IOException("Не удалось создать каталог в памяти ГУ");
             long expected = bitrate * 60L * minutes / 8;
             reserveInternal(dir, localLimitGiB(context) * (1L << 30), expected + expected / 10, FREE_MARGIN);
-            return createClip(dir);
+            return createClip(dir,start);
         }
     }
 
@@ -95,7 +99,7 @@ public final class ClipStore {
                 throw new IOException("Память ГУ · не удалось открыть "+dir);
             if (dir.getUsableSpace()<FREE_MARGIN+16L*1024*1024)
                 throw new IOException("Мало места в памяти ГУ");
-            return createClip(dir);
+            return createClip(dir,LocalDateTime.now());
         }
     }
 
@@ -109,8 +113,8 @@ public final class ClipStore {
         return "cam_" + timestamp + "_" + id + ".partial.mp4";
     }
 
-    private Clip createClip(File dir) throws IOException {
-        File file = new File(dir, partialName());
+    private Clip createClip(File dir,LocalDateTime start) throws IOException {
+        File file = new File(dir, partialName(start));
         if (!file.createNewFile()) throw new IOException("Не удалось создать файл для записи");
         ACTIVE.add(file);
         return new Clip(file);

@@ -1,5 +1,13 @@
 [
   {
+    "versionName": "1.4.0-beta.7",
+    "versionCode": 34,
+    "apkUrl": "https://github.com/vakdevelop/CamRecorder/releases/download/v1.4.0-beta.7/CamRecorder-1.4.0-beta.7.apk",
+    "sha256": "045e88a12050e7bfcf2d1eef8943a66ee5bfe1fe977d5e5cbe236999f68c6ea6",
+    "ru": "При отключении USB регистратор до 30 секунд хранит кадры в оперативной памяти даже при включённом резерве. После подключения пытается продолжить исходный MP4. При долгом отключении переходит на ГУ, если это разрешено, или ждёт флешку. В диагностике появились длительность перерывов и счётчики кадров.",
+    "en": "USB interruptions now use up to 30 seconds of RAM buffering even with HU fallback enabled. The recorder tries to resume the original MP4. For longer outages it switches to the HU if enabled, or waits for USB. Diagnostics include interruption times and frame counters."
+  },
+  {
     "versionName": "1.4.0-beta.6",
     "versionCode": 34,
     "apkUrl": "https://github.com/vakdevelop/CamRecorder/releases/download/v1.4.0-beta.6/CamRecorder-1.4.0-beta.6.apk",

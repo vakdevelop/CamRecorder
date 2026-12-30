@@ -183,6 +183,11 @@ final class HardwareDiagnostics {
         } catch (Exception e) { out.append("\nCamera2 — ").append(error(e)); }
 
         RecorderApp.appendEvents(out,prefs,"volumeEvents","СОБЫТИЯ НАКОПИТЕЛЕЙ ANDROID");
+        out.append("\n\nБуфер USB · ").append(UsbFrameWriter.GRACE_MS/1000).append(" с")
+                .append(" · ").append(UsbFrameWriter.MAX_BYTES/(1024*1024)).append(" МиБ")
+                .append("\nОтключений USB при записи · ").append(prefs.getLong("usbInterruptions",0))
+                .append(" · восстановлено кадров ").append(prefs.getLong("usbRestoredFrames",0))
+                .append(" · потеряно кадров ").append(prefs.getLong("usbLostFrames",0));
         RecorderApp.appendEvents(out,prefs,"usbRecovery","ВОССТАНОВЛЕНИЕ ЗАПИСИ USB");
         out.append("\n\nНАКОПИТЕЛИ\n");
         try { out.append(RecorderStorage.describe(app)); }

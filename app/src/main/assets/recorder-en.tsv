@@ -191,7 +191,7 @@ TXT в ГУ	TXT to head unit
 H.265, если доступен	H.265 when available
 Битрейт, Мбит/с	Bitrate, Mbps
 Частота, до кадров/с	Frame rate limit, fps
-При отключении USB кадры остаются в оперативной памяти до 10 с. Затем запись приостанавливается до подключения флешки. Если включён резерв, запись продолжится в ГУ.\n«Происшествие» сохраняет текущий ролик первым. Выберите период до нажатия или подождите 10 секунд, чтобы сохранить последние 30 минут. Без флешки доступные ролики сохраняются в ГУ. Копии удаляются только в разделе «Происшествия».	If USB disconnects, frames are buffered in RAM for up to 10 seconds. Recording then pauses until a drive is connected. If fallback is enabled, recording continues on the head unit.\n“Incident” saves the current clip first. Choose a period before the tap or wait 10 seconds to save the last 30 minutes. Without USB, available clips are saved on the head unit. Delete copies separately under Incidents.
+При отключении USB кадры остаются в оперативной памяти до 30 с. Затем запись приостанавливается до подключения флешки. Если включён резерв, запись продолжится в ГУ.\n«Происшествие» сохраняет текущий ролик первым. Выберите период до нажатия или подождите 10 секунд, чтобы сохранить последние 30 минут. Без флешки доступные ролики сохраняются в ГУ. Копии удаляются только в разделе «Происшествия».	If USB disconnects, frames are buffered in RAM for up to 30 seconds. Recording then pauses until a drive is connected. If fallback is enabled, recording continues on the head unit.\n“Incident” saves the current clip first. Choose a period before the tap or wait 10 seconds to save the last 30 minutes. Without USB, available clips are saved on the head unit. Delete copies separately under Incidents.
 \nДлина ролика и параметры видео применятся при следующем запуске записи.	\nClip length and video settings apply the next time recording starts.
 Сменить папку USB	Change USB folder
 Настройки записи	Recording settings
@@ -467,3 +467,7 @@ USB восстановлен	USB reconnected
 Завершение копирования	Finishing copy
 Перенос остановлен	Transfer stopped
 Происшествия ГУ → USB	Incidents HU → USB
+Буфер USB	USB buffer
+Отключений USB при записи	USB recording interruptions
+восстановлено кадров	frames restored
+потеряно кадров	frames lost

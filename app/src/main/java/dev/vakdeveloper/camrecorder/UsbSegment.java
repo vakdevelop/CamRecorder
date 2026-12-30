@@ -4,7 +4,7 @@ import android.content.Context;
 import android.media.MediaCodec;
 import android.media.MediaFormat;
 import android.media.MediaMuxer;
-import android.os.SystemClock;
+import android.content.SharedPreferences;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.time.LocalDateTime;
@@ -27,7 +27,8 @@ final class UsbSegment implements UsbFrameWriter.Sink {
     private FragmentedMp4 movie;
     private long startUs,offsetUs;
     private int track=-1;
-    private long last=-1,offlineAt=-1;
+    private long last=-1;
+    private boolean offline;
     private boolean damaged,formatError;
     // Last output only, read after the writer has joined.
     long frames,bytes,durationUs;
@@ -99,11 +100,19 @@ final class UsbSegment implements UsbFrameWriter.Sink {
             RecorderApp.captureError(app,"Запись MP4",e);
             throw e;
         }
-        if (offlineAt>=0) {
-            event((internal()?"Запись в ГУ":"USB восстановлен")+" · "+
-                  (SystemClock.elapsedRealtime()-offlineAt)+" мс");
-            offlineAt=-1;
-        }
+    }
+
+    @Override public long fragmentStartUs() {
+        long first=movie==null ? -1 : movie.fragmentStartUs();
+        return first<0 ? -1 : startUs+first;
+    }
+
+    @Override public void recoveryEnded(long elapsedMs,int restored,int lost) {
+        offline=false;
+        SharedPreferences prefs=app.getSharedPreferences("recorder",Context.MODE_PRIVATE);
+        prefs.edit().putLong("usbRestoredFrames",prefs.getLong("usbRestoredFrames",0)+restored)
+                .putLong("usbLostFrames",prefs.getLong("usbLostFrames",0)+lost).apply();
+        event("Буфер USB · "+elapsedMs+" мс · восстановлено кадров "+restored+" · потеряно кадров "+lost);
     }
 
     private void event(String text) {
@@ -128,8 +137,10 @@ final class UsbSegment implements UsbFrameWriter.Sink {
     }
 
     @Override public void disconnect() {
-        if (offlineAt<0 && format!=null) {
-            offlineAt=SystemClock.elapsedRealtime();
+        if (!offline) {
+            offline=true;
+            SharedPreferences prefs=app.getSharedPreferences("recorder",Context.MODE_PRIVATE);
+            prefs.edit().putLong("usbInterruptions",prefs.getLong("usbInterruptions",0)+1).apply();
             event("USB недоступен · кадры в оперативной памяти");
         }
         // Keep the unsynced fragment, its timeline and the archive reservation.
@@ -150,11 +161,21 @@ final class UsbSegment implements UsbFrameWriter.Sink {
             abort();
             usb=replacement;
             event("Новый MP4 после отключения · "+name);
-        } else if (UsbRecording.fallback(app)) {
-            ClipStore.Clip fallback=store.beginInternal(minutes,bitrate);
-            abort();
-            local=fallback;
         } else throw new IOException("Флешка отключена");
+        resetTimeline(firstUs);
+    }
+
+    @Override public void fallback(long firstUs) throws IOException {
+        if (!UsbRecording.fallback(app)) throw new UsbFrameWriter.Offline();
+        // The first buffered sample predates creation of the fallback file.
+        ClipStore.Clip fallback=store.beginInternal(minutes,bitrate,start.plusNanos(firstUs*1000));
+        abort();
+        local=fallback;
+        resetTimeline(firstUs);
+        event("Запись в ГУ · "+fallback.file.getName());
+    }
+
+    private void resetTimeline(long firstUs) {
         frames=bytes=offsetUs=0;
         startUs=firstUs;
         last=-1;
