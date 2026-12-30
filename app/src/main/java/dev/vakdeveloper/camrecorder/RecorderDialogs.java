@@ -2,15 +2,12 @@ package dev.vakdeveloper.camrecorder;
 
 import android.app.*;
 import android.content.*;
-import android.net.Uri;
 import android.view.*;
 import android.widget.*;
-import java.io.*;
 import java.util.*;
 import static dev.vakdeveloper.camrecorder.UiLanguage.show;
 
 final class RecorderDialogs {
-    static final int EXPORT=407;
     private static SharedPreferences prefs(Activity a) { return a.getSharedPreferences("recorder",Context.MODE_PRIVATE); }
     private static CheckBox check(Activity a,LinearLayout parent,String name,String key,boolean initial) {
         CheckBox b=new CheckBox(a);
@@ -59,12 +56,14 @@ final class RecorderDialogs {
         CheckBox updates=check(a,box,UiLanguage.english()?"Check for updates daily":"Проверять обновления раз в сутки","checkUpdates",true);
         boolean en=UiLanguage.english();
         Button channel=RecorderStyle.button(a,RecorderStyle.PANEL);
+        Button versions=RecorderStyle.button(a,RecorderStyle.PANEL);
         String[] choices=en?new String[]{"Stable","Beta"}:new String[]{"Стабильный","Тестовый"};
         String title=en?"Update channel":"Канал обновлений";
         boolean[] pendingBeta={prefs(a).getBoolean("beta",false)};
         Runnable refreshChannel=()->{
             boolean beta=pendingBeta[0];
             channel.setText(title+" · "+choices[beta?1:0]);
+            versions.setVisibility(beta ? View.VISIBLE : View.GONE);
             updates.setText(beta?(en?"Check on launch, at ignition and hourly during trips":"Проверять при запуске, включении зажигания и каждый час в поездке"):
                 (en?"Check for updates daily":"Проверять обновления раз в сутки"));
         };
@@ -84,7 +83,6 @@ final class RecorderDialogs {
             else AppUpdates.check(a,true);
         });
         addAction(box,checkNow);
-        Button versions=RecorderStyle.button(a,RecorderStyle.PANEL);
         versions.setText(en?"Choose a test release":"Выбрать тестовый релиз");
         versions.setOnClickListener(v -> AppUpdates.catalog(a,()->{pendingBeta[0]=true;refreshChannel.run();}));
         addAction(box,versions);
@@ -147,26 +145,4 @@ final class RecorderDialogs {
             }).show();
     }
     static void archive(Activity a) { ArchiveDialog.open(a); }
-
-    static void exportResult(Activity a,int request,int result,Intent data) {
-        if (request!=EXPORT) return;
-        String path=prefs(a).getString("export",null); prefs(a).edit().remove("export").apply();
-        if (result!=Activity.RESULT_OK || data==null || data.getData()==null || path==null) return;
-        Uri uri=data.getData();
-        Context app=a.getApplicationContext();
-        new Thread(() -> {
-            String message;
-            if (uri.toString().equals(path)) return;
-            try (InputStream in=path.startsWith("content://") ?
-                        app.getContentResolver().openInputStream(Uri.parse(path)) : new FileInputStream(path);
-                    OutputStream out=app.getContentResolver().openOutputStream(uri,"w")) {
-                if (in==null || out==null) throw new IOException("Папка недоступна");
-                byte[] bytes=new byte[256*1024]; int n;
-                while ((n=in.read(bytes))!=-1) out.write(bytes,0,n);
-                out.flush(); message="Копия сохранена";
-            } catch (Exception e) { message="Ошибка экспорта: "+e.getMessage(); }
-            final String text=show(message);
-            a.runOnUiThread(() -> Toast.makeText(app,text,Toast.LENGTH_LONG).show());
-        },"Export clip").start();
-    }
 }

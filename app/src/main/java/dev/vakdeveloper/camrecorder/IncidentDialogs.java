@@ -152,7 +152,6 @@ final class IncidentDialogs {
         ArchiveDialog.clipMenu(a,title,()->withClip(a,day,clip,()->ClipPlayer.show(a,android.net.Uri.fromFile(clip.file))),
                 local(day)?tr("Копировать на USB","Copy to USB"):tr("Копировать в ГУ","Copy to HU"),
                 ()->copy(a,archive,day.only(clip)),null,
-                ()->withClip(a,day,clip,()->ArchiveDialog.selectExport(a,name,clip.file.getAbsolutePath())),
                 ()->archive.deleteIncidentClip(day,clip));
     }
 

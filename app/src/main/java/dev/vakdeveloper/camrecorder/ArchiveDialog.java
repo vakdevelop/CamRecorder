@@ -771,12 +771,12 @@ final class ArchiveDialog {
                         Uri.parse(clip.source):Uri.fromFile(new File(clip.source))),
                 clip.onHu?tr("ГУ → USB","HU → USB"):tr("USB → ГУ","USB → HU"),
                 watched==null && (!clip.onHu || usbAvailable())?()->transfer(Collections.singletonList(clip),!clip.onHu):null,
-                ()->save(Collections.singletonList(clip)),()->selectExport(a,clip.name,clip.source),
+                ()->save(Collections.singletonList(clip)),
                 ()->confirmClear(Collections.singletonList(row),page,false));
     }
 
     static void clipMenu(Activity a,String title,Runnable play,String direction,Runnable transfer,
-                         Runnable protect,Runnable export,Runnable delete) {
+                         Runnable protect,Runnable delete) {
         int gap=RecorderStyle.dp(a,8);
         LinearLayout options=new LinearLayout(a);
         options.setOrientation(LinearLayout.VERTICAL);
@@ -787,7 +787,6 @@ final class ArchiveDialog {
         addClipAction(options,menu,UiLanguage.english()?"Play":"Воспроизвести",gap,play);
         if(direction!=null) addClipAction(options,menu,direction,gap,transfer);
         if(protect!=null) addClipAction(options,menu,UiLanguage.english()?"Copy to incidents":"Копировать в происшествия",gap,protect);
-        addClipAction(options,menu,show("Сохранить как…"),gap,export);
         menu.show();
     }
 
@@ -806,7 +805,7 @@ final class ArchiveDialog {
         long bytes=0;
         for(SavedClip clip:clips) {
             if(clip.source.startsWith("content:")) {
-                Toast.makeText(a,tr("Для этого файла используйте «Сохранить как…»","Use Save as for this file"),Toast.LENGTH_LONG).show();
+                Toast.makeText(a,tr("Перенос этого файла недоступен","Transfer unavailable for this file"),Toast.LENGTH_LONG).show();
                 return;
             }
             paths.put(new File(clip.source),new long[]{clip.size,clip.modified});
@@ -1083,16 +1082,5 @@ final class ArchiveDialog {
                 }
             }
         }.run();
-    }
-
-    static void selectExport(Activity a,String name,String source) {
-        Intent create=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-            .setType("video/mp4").putExtra(Intent.EXTRA_TITLE,name);
-        try {
-            prefs(a).edit().putString("export",source).apply();
-            a.startActivityForResult(create,RecorderDialogs.EXPORT);
-        } catch (ActivityNotFoundException e) {
-            Toast.makeText(a,show("На ГУ отсутствует системный выбор файла"),Toast.LENGTH_LONG).show();
-        }
     }
 }

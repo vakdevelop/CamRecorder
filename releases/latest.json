@@ -1,10 +1,10 @@
 {
-  "versionName": "1.4.0-beta.5",
+  "versionName": "1.4.0-beta.6",
   "versionCode": 34,
-  "apkUrl": "https://github.com/vakdevelop/CamRecorder/releases/download/v1.4.0-beta.5/CamRecorder-1.4.0-beta.5.apk",
-  "sha256": "829eb372812618128f353c2dfa96c467b3e98e189e04582663bfa2843cdd5e2d",
+  "apkUrl": "https://github.com/vakdevelop/CamRecorder/releases/download/v1.4.0-beta.6/CamRecorder-1.4.0-beta.6.apk",
+  "sha256": "ab8772abac345db1d665c8b7da427f91c352599ecf38f0026c4f12a468a36bf7",
   "changelog": {
-    "en": "Pause, seek, replay and play clips at up to 4× speed. Cancel an incident within 10 seconds. Fixed button colors, HU labels after copying and archive refresh. The update channel changes only when you tap Apply.",
-    "ru": "В проигрывателе появились пауза, перемотка, повтор и ускорение до 4×. Создание происшествия можно отменить в течение 10 секунд. Исправлены цвета кнопок, обозначение ГУ после копирования и обновление списка записей. Выбор канала обновлений сохраняется после нажатия «Применить»."
+    "en": "Removed “Save as…” from regular clips, incident clips and diagnostics. “Choose a test release” is now visible only when the beta channel is selected.",
+    "ru": "Убрана кнопка «Сохранить как…» в меню обычных роликов, происшествий и в диагностике. Кнопка «Выбрать тестовый релиз» видна только при выборе тестового канала."
   }
 }

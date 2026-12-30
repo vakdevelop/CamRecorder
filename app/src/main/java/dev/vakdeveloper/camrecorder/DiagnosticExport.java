@@ -3,9 +3,7 @@ package dev.vakdeveloper.camrecorder;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.*;
-import android.net.Uri;
 import android.os.Environment;
-import android.widget.Toast;
 
 import java.io.*;
 import java.nio.charset.StandardCharsets;
@@ -14,7 +12,6 @@ import java.util.*;
 import java.util.function.Consumer;
 
 final class DiagnosticExport {
-    static final int REQUEST=408;
     private static String fileName() {
         String time=new SimpleDateFormat("yyyyMMdd_HHmmss_SSS",Locale.ROOT).format(new Date());
         return "CamRecorder_Diagnostics_"+time+".txt";
@@ -47,7 +44,7 @@ final class DiagnosticExport {
             }
             List<RecorderStorage.Drive> drives=RecorderStorage.drives(a);
             if (drives.isEmpty()) {
-                done.accept("Нет подключённых съёмных томов для записи. Проверьте подключение или нажмите «Сохранить как…».");
+                done.accept("Нет подключённых съёмных томов для записи. Подключите флешку или выберите «TXT в ГУ».");
             } else if (drives.size()==1) {
                 writeDrive(a,drives.get(0),report,done);
             } else {
@@ -110,7 +107,7 @@ final class DiagnosticExport {
             try {
                 File saved=save(new File(app.getFilesDir(),"Diagnostics"),report);
                 done.accept(warning+"Копия сохранена в закрытой папке приложения.\n"+saved+
-                    "\nДля передачи используйте «Копировать» или «Сохранить как…».");
+                    "\nДля передачи используйте «Копировать».");
             } catch (IOException | RuntimeException e) {
                 done.accept(warning+"Ошибка записи в память ГУ · "+HardwareDiagnostics.error(e));
             }
@@ -167,32 +164,5 @@ final class DiagnosticExport {
                 try { temp.delete(); } catch (IOException | RuntimeException ignored) { }
             }
         }
-    }
-
-    static boolean choose(Activity a) {
-        Intent create=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-            .setType("text/plain").putExtra(Intent.EXTRA_TITLE,fileName());
-        try {
-            a.startActivityForResult(create,REQUEST);
-            return true;
-        } catch (ActivityNotFoundException | SecurityException e) {
-            Toast.makeText(a,UiLanguage.show("Выбор файла недоступен. Используйте «TXT на USB» или «TXT в ГУ»."),Toast.LENGTH_LONG).show();
-            return false;
-        }
-    }
-
-    static void toDocument(Activity a,Uri uri,String report) {
-        Context app=a.getApplicationContext();
-        new Thread(() -> {
-            String message;
-            try (OutputStream stream=app.getContentResolver().openOutputStream(uri,"wt")) {
-                if (stream==null) throw new IOException("Папка недоступна");
-                stream.write(encode(report));
-                stream.flush();
-                message="Отчёт сохранён в выбранной папке";
-            } catch (IOException | RuntimeException e) { message="Ошибка экспорта. "+HardwareDiagnostics.error(e); }
-            String result=message;
-            a.runOnUiThread(() -> Toast.makeText(app,result,Toast.LENGTH_LONG).show());
-        },"Save report document").start();
     }
 }

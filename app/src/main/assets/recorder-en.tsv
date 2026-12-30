@@ -33,7 +33,7 @@ H9 · Штатные камеры	H9 · Factory cameras
 Выбранная флешка отключена. Подключите её или выберите папку USB.	The selected USB drive is disconnected. Reconnect it or select another USB folder.
 Отчёт сохранён и проверен\nDiagnostics/	Report saved and verified\nDiagnostics/
 Ошибка записи в выбранную папку USB · 	Could not write to the selected USB folder · 
-Нет подключённых съёмных томов для записи. Проверьте подключение или нажмите «Сохранить как…».	No removable drive available for writing. Check the connection or use “Save as…”.
+Нет подключённых съёмных томов для записи. Подключите флешку или выберите «TXT в ГУ».	No removable drive available for writing. Connect a USB drive or choose “TXT to head unit”.
 Выберите накопитель	Select a drive
 Отмена	Cancel
  · подключён, сохранить отчёт не удалось.	 · Connected, but the report could not be saved.
@@ -42,15 +42,12 @@ H9 · Штатные камеры	H9 · Factory cameras
 \nВыберите папку USB для доступа на запись или сохраните TXT в память ГУ.	\nSelect a writable USB folder or save the TXT report to the head unit.
 Загрузки недоступны · 	Downloads unavailable · 
 Копия сохранена в закрытой папке приложения.\n	Copy saved in the app’s private folder.\n
-\nДля передачи используйте «Копировать» или «Сохранить как…».	\nUse “Copy” or “Save as…” to share it.
+\nДля передачи используйте «Копировать».	\nUse “Copy” to share it.
 Ошибка записи в память ГУ · 	Could not write to head unit storage · 
 Содержимое файла повреждено	File contents are corrupt
 Не удалось завершить сохранение отчёта	Could not finalize the report
 Содержимое отчёта повреждено	Report contents are corrupt
-Выбор файла недоступен. Используйте «TXT на USB» или «TXT в ГУ».	The system file picker is unavailable. Use “TXT to USB” or “TXT to head unit”.
 Папка недоступна	Folder unavailable
-Отчёт сохранён в выбранной папке	Report saved to the selected folder
-Ошибка экспорта. 	Export failed. 
 недоступно	unavailable
 Штатная служба не подтверждена	Factory service could not be verified
 Неизвестный интерфейс GWM	Unknown GWM interface
@@ -175,7 +172,6 @@ QCarCam · входы	QCarCam · Inputs
 MP4 в ГУ · 10 с	MP4 to head unit · 10 s
 TXT на USB	TXT to USB
 TXT в ГУ	TXT to head unit
-Сохранить как…	Save as…
 Копировать	Copy
 нет доступных источников	no video sources available
 нет связи с записью	recorder disconnected
@@ -204,9 +200,6 @@ H.265, если доступен	H.265 when available
 Защищён  ·  	Protected  ·  
 %.1f МБ	%.1f MiB
 Завершённых роликов пока нет.	No finalized clips yet.
-На ГУ отсутствует системный выбор файла	The system file picker is unavailable
-Копия сохранена	Copy saved
-Ошибка экспорта: 	Export failed: 
 запись и чтение проверены	read and write verified
 папка недоступна	folder unavailable
 ошибка чтения	read error

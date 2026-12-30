@@ -31,7 +31,6 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
     private final List<CameraInputs.Choice> options=new ArrayList<>();
     private int selected;
     private Dialog diagnosticDialog;
-    private String pendingReport;
     private String pendingUsbReport;
     private Runnable afterStorage;
     private final ServiceConnection connection=new ServiceConnection() {
@@ -70,7 +69,6 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         if (state!=null) {
-            pendingReport=state.getString("pendingReport");
             pendingUsbReport=state.getString("pendingUsbReport");
         }
         getWindow().setStatusBarColor(BG); getWindow().setNavigationBarColor(BG);
@@ -364,9 +362,8 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
         Button usb=button("TXT на USB",null);
         tint(usb,ACCENT);
         Button local=button("TXT в ГУ",null);
-        Button save=button("Сохранить как…",null);
         Button copy=button("Копировать",null);
-        for (Button b:new Button[]{usb,local,save,copy}) {
+        for (Button b:new Button[]{usb,local,copy}) {
             b.setEnabled(false); b.setAlpha(.45f); row.addView(b,flex(-2,-1,1));
         }
         body.addView(actions); dialog.setContentView(body); dialog.show();
@@ -382,10 +379,9 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
             }
             detail.setText(highlight(screen));
             speed.setEnabled(true);
-            for (Button b:new Button[]{usb,local,save,copy}) { b.setEnabled(true); b.setAlpha(1); }
+            for (Button b:new Button[]{usb,local,copy}) { b.setEnabled(true); b.setAlpha(1); }
             usb.setOnClickListener(v -> export(usb,report,true));
             local.setOnClickListener(v -> export(local,report,false));
-            save.setOnClickListener(v -> { if (DiagnosticExport.choose(this)) pendingReport=report; });
             copy.setOnClickListener(v -> {
                 getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText(show("Диагностика"),show(report)));
                 Toast.makeText(this,show("Отчёт скопирован"),Toast.LENGTH_SHORT).show();
@@ -573,7 +569,6 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
     @Override protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
         out.putBoolean("languageChanged",languageChanged);
-        out.putString("pendingReport",pendingReport);
         out.putString("pendingUsbReport",pendingUsbReport);
     }
     @Override protected void onDestroy() {
@@ -600,10 +595,6 @@ public final class MainActivity extends Activity implements SurfaceHolder.Callba
             if (probe() && RecorderStorage.shared(this)) checkDirectUsb();
         } else if (request==UsbFolder.REQUEST) {
             usbResult(result,data);
-        } else if (request==DiagnosticExport.REQUEST) {
-            if (result==RESULT_OK && data!=null && data.getData()!=null && pendingReport!=null)
-                DiagnosticExport.toDocument(this,data.getData(),pendingReport);
-            pendingReport=null;
-        } else RecorderDialogs.exportResult(this,request,result,data);
+        }
     }
 }
