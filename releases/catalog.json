@@ -1,5 +1,13 @@
 [
   {
+    "versionName": "1.5.0-beta.1",
+    "versionCode": 35,
+    "apkUrl": "https://github.com/vakdevelop/CamRecorder/releases/download/v1.5.0-beta.1/CamRecorder-1.5.0-beta.1.apk",
+    "sha256": "6fc850d868f4f0f28f61add9db41cbf67950c704572d31754a49ea3b952fe612",
+    "ru": "Следующий ролик готовится за две секунды до плановой смены. На ключевом кадре запись переходит в новый файл, а предыдущий закрывается в фоне. В диагностике появился интервал между кадрами на стыке роликов.",
+    "en": "The next clip is prepared two seconds before the scheduled switch. Recording moves to the new file on a keyframe while the previous clip closes in the background. Diagnostics now show the frame interval across the boundary."
+  },
+  {
     "versionName": "1.4.0-beta.7",
     "versionCode": 34,
     "apkUrl": "https://github.com/vakdevelop/CamRecorder/releases/download/v1.4.0-beta.7/CamRecorder-1.4.0-beta.7.apk",

@@ -21,6 +21,7 @@ final class CaptureTiming {
         }
     }
 
+    final Stage boundary=new Stage();
     final Stage storage=new Stage(), camera=new Stage(), draw=new Stage(), submit=new Stage(),
             preview=new Stage(), dequeue=new Stage(), mux=new Stage(), late=new Stage(), gaps=new Stage();
     final Stage fragments=new Stage(), enqueue=new Stage(), muxStart=new Stage(), drain=new Stage(), sync=new Stage();
@@ -28,6 +29,7 @@ final class CaptureTiming {
 
     String report() {
         StringBuilder out=new StringBuilder("\n  Среднее, мс / максимум, мс / от 200 мс / всего");
+        boundary.append(out,"Интервал на стыке роликов");
         gaps.append(out,"Интервалы кадров MP4");
         camera.append(out,"Камеры и загрузка текстур");
         draw.append(out,"Отрисовка видео");

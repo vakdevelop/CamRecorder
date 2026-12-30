@@ -1,10 +1,10 @@
 {
-  "versionName": "1.4.0",
+  "versionName": "1.5.0-beta.1",
   "versionCode": 35,
-  "apkUrl": "https://github.com/vakdevelop/CamRecorder/releases/download/v1.4.0/CamRecorder-1.4.0.apk",
-  "sha256": "09d65f700fa411e9ef6cc5d49026c4d1b3bdb16a4469a9a7a70a19fe6e5ab0aa",
+  "apkUrl": "https://github.com/vakdevelop/CamRecorder/releases/download/v1.5.0-beta.1/CamRecorder-1.5.0-beta.1.apk",
+  "sha256": "6fc850d868f4f0f28f61add9db41cbf67950c704572d31754a49ea3b952fe612",
   "changelog": {
-    "en": "New archive with HU and USB tabs, protected incidents and a player with seeking and playback up to 4×. If USB disconnects, the recorder buffers up to 30 seconds of video and tries to resume the original MP4. Improved automatic recording and update checks.",
-    "ru": "Новый архив с вкладками ГУ и USB, защищённые происшествия и проигрыватель с перемоткой и ускорением до 4×. При кратком отключении флешки регистратор хранит видео в памяти до 30 секунд и пытается продолжить исходный MP4. Обновлены автозапись и проверка обновлений."
+    "en": "The next clip is prepared two seconds before the scheduled switch. Recording moves to the new file on a keyframe while the previous clip closes in the background. Diagnostics now show the frame interval across the boundary.",
+    "ru": "Следующий ролик готовится за две секунды до плановой смены. На ключевом кадре запись переходит в новый файл, а предыдущий закрывается в фоне. В диагностике появился интервал между кадрами на стыке роликов."
   }
 }

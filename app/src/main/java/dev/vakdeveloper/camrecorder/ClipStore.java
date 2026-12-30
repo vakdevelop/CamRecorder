@@ -169,6 +169,10 @@ public final class ClipStore {
     }
 
     public File finish(Clip clip, boolean transfer) throws IOException {
+        return finish(clip,transfer,VideoArchive.started(clip.file));
+    }
+
+    File finish(Clip clip,boolean transfer,LocalDateTime start) throws IOException {
         File target;
         synchronized (LOCK) {
             requireActive(clip);
@@ -177,7 +181,8 @@ public final class ClipStore {
             try (java.io.RandomAccessFile file=new java.io.RandomAccessFile(clip.file,"rw")) {
                 file.getFD().sync();
             }
-            target = finalName(clip.file,false);
+            File dir=clip.file.getParentFile();
+            target=new File(dir,ClipNames.free(start,false,new ArchiveDirectory.Direct(dir)));
             if(samples().equals(clip.file.getParentFile())) {
                 for(int i=1;;i++) {
                     String name=ClipNames.name(VideoArchive.started(clip.file),i,false).replace(".mp4","-test.mp4");

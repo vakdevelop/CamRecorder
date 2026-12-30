@@ -17,9 +17,11 @@ final class UsbSegment implements UsbFrameWriter.Sink {
     private final int minutes,bitrate;
     private final long estimate;
     private long period;
+    private volatile long endUs;
+    void endAt(long boundaryUs) { endUs=boundaryUs; }
     private final CaptureTiming stats;
     private final MediaCodec.BufferInfo info=new MediaCodec.BufferInfo();
-    private final LocalDateTime start=LocalDateTime.now();
+    private LocalDateTime start=LocalDateTime.now();
     private volatile UsbRecording usb;
     private volatile ClipStore.Clip local;
     private MediaFormat format;
@@ -46,6 +48,8 @@ final class UsbSegment implements UsbFrameWriter.Sink {
         estimate=bytes+bytes/10;
         usb=UsbRecording.begin(app,store.internal(),ClipStore.partialName(start),estimate);
     }
+
+    void startedAt(LocalDateTime time) { start=time; }
 
     UsbFrameWriter writer(MediaFormat format,long period) {
         this.format=format;
@@ -185,7 +189,7 @@ final class UsbSegment implements UsbFrameWriter.Sink {
     @Override public void finish() throws IOException {
         try {
             if (last<0 || damaged) return;
-            durationUs=last+period;
+            durationUs=endUs-startUs>last ? endUs-startUs : last+period;
             savedLocally=local!=null;
             if (local!=null) {
                 info.set(0,0,durationUs,MediaCodec.BUFFER_FLAG_END_OF_STREAM);
@@ -198,7 +202,7 @@ final class UsbSegment implements UsbFrameWriter.Sink {
             } else {
                 movie.flush(durationUs);
                 long before=System.nanoTime();
-                String name=usb.finish();
+                String name=usb.finish(start.plusNanos(startUs*1000));
                 closedName=name;
                 stats.sync.since(before);
                 usb=null;

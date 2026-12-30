@@ -471,3 +471,5 @@ USB восстановлен	USB reconnected
 Отключений USB при записи	USB recording interruptions
 восстановлено кадров	frames restored
 потеряно кадров	frames lost
+Интервал на стыке роликов	Frame interval at segment boundary
+Завершение предыдущего MP4	Closing previous MP4

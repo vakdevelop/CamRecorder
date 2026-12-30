@@ -100,13 +100,13 @@ final class UsbRecording {
         return root!=null && directory instanceof ArchiveDirectory.Direct &&
                 ((ArchiveDirectory.Direct)directory).path().toPath().startsWith(root);
     }
-    String finish() throws IOException {
+    String finish(java.time.LocalDateTime start) throws IOException {
         try {
             output.force(true);
             output.close();
             output=null;
             if (entry.size()<=0) throw new IOException("Пустой ролик USB");
-            String name=ClipNames.free(entry.name(),false,directory);
+            String name=ClipNames.free(start,false,directory);
             if (directory.find(name)!=null) throw new IOException("Имя файла на USB уже занято");
             return entry.rename(name).name();
         } catch (IOException | RuntimeException e) {

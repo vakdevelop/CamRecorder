@@ -28,7 +28,9 @@ final class ClipNames {
             .thenComparingInt(ClipNames::index).thenComparing(Comparator.naturalOrder());
 
     static String free(String partial,boolean saved,ArchiveDirectory folder) throws IOException {
-        LocalDateTime start=VideoArchive.started(partial);
+        return free(VideoArchive.started(partial),saved,folder);
+    }
+    static String free(LocalDateTime start,boolean saved,ArchiveDirectory folder) throws IOException {
         for(int i=1;;i++){
             String candidate=name(start,i,saved);
             if(folder.find(candidate)==null) return candidate;
