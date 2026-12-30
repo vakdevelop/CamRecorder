@@ -7,6 +7,14 @@ import android.os.Build;
 import java.util.*;
 
 public final class BootReceiver extends BroadcastReceiver {
+    static void migrateStartup(Context c) {
+        SharedPreferences prefs=c.getSharedPreferences("recorder",Context.MODE_PRIVATE);
+        if(!prefs.contains("boot") || !supported(c)) return;
+        SharedPreferences.Editor edit=prefs.edit().remove("boot");
+        if(prefs.getBoolean("boot",false)) edit.putBoolean("gwmAuto",true).remove("source");
+        edit.apply();
+    }
+
     static boolean enabled(Context c) {
         return c.getSharedPreferences("recorder",Context.MODE_PRIVATE).getBoolean("gwmAuto",false);
     }
@@ -26,12 +34,6 @@ public final class BootReceiver extends BroadcastReceiver {
     }
     @Override public void onReceive(Context c,Intent event) {
         if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(event.getAction())) AppUpdates.replaced(c);
-        if (enabled(c)) {
-            resumeAuto(c);
-        } else if (Intent.ACTION_BOOT_COMPLETED.equals(event.getAction()) &&
-                c.getSharedPreferences("recorder",Context.MODE_PRIVATE).getBoolean("boot",false)) {
-            Intent start=request(c);
-            if (start!=null) c.startForegroundService(start);
-        }
+        resumeAuto(c);
     }
 }

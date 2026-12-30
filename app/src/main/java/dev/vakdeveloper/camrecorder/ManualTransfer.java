@@ -12,6 +12,11 @@ final class ManualTransfer {
     }
     final boolean reverse;
     final String only;
+    private Map<File,long[]> selected;
+    ManualTransfer restrictTo(Map<File,long[]> selection) {
+        selected=new HashMap<>(selection);
+        return this;
+    }
     volatile boolean cancelled;
     volatile String stage="Ожидание фоновой операции",result,current="";
     volatile int total,done,failed,percent,attempts;
@@ -50,6 +55,11 @@ final class ManualTransfer {
             if(!samples.isDirectory() && !samples.mkdirs() && !samples.isDirectory())
                 throw new IOException("Нет доступа к памяти ГУ");
         } else files=VideoArchive.snapshot(local,samples);
+        if(selected!=null) {
+            files.removeIf(file->!selected.containsKey(file));
+            if(files.size()!=selected.size()) throw new IOException("Выбранные записи недоступны. Обновите архив.");
+            for(File file:files) checkSelection(file);
+        }
         long[] sizes=new long[files.size()];
         for(int i=0;i<files.size();i++) bytes+=(sizes[i]=files.get(i).length());
         total=files.size();
@@ -66,6 +76,7 @@ final class ManualTransfer {
                     File path=await(v);
                     File source=reverse?new File(path,current):item;
                     File dest=reverse?samples:path;
+                    checkSelection(source);
                     if(!source.isFile() || source.length()!=size || size==0)
                         throw new IOException("Файл изменён или недоступен");
                     if(reverse && !new File(dest,current).exists() && dest.getUsableSpace()<size+(512L<<20))
@@ -73,7 +84,7 @@ final class ManualTransfer {
                     String suffix=" · "+n+"/4";
                     stage="Копирование"+suffix;
                     VideoArchive archive=VideoArchive.forDestination(source.getParentFile(),
-                        new ArchiveDirectory.Direct(dest,true),7,LocalDateTime.now(),s->{});
+                        new ArchiveDirectory.Direct(dest,true),7,LocalDateTime.now(),s->{}).yieldToManual(()->cancelled);
                     start=lastProgress=System.nanoTime();
                     try {
                         archive.moveOne(source,(d,t,b,e)->{
@@ -113,6 +124,13 @@ final class ManualTransfer {
         stage=cancelled?"Остановлено":"Завершено";
         return stage+" · перенесено "+done+" из "+total+" · осталось "+(total-done)+
                 " · ошибок "+failed+(failed>0?"\n"+lastError:"");
+    }
+
+    private void checkSelection(File file) throws IOException {
+        if(selected==null) return;
+        long[] expected=selected.get(file);
+        if(expected==null || file.length()!=expected[0] || file.lastModified()!=expected[1])
+            throw new IOException("Выбранная запись изменилась");
     }
 
     private void updatePercent() {

@@ -260,6 +260,22 @@ public final class SegmentEncoder {
         }
     }
 
+    private final java.util.List<IncidentRequest> cuts=new java.util.ArrayList<>();
+
+    boolean canCut() { return lastLocalUs>=0 && !closing; }
+
+    void cutFor(IncidentRequest event) {
+        cuts.add(event);
+        requestCut();
+    }
+
+    private void completeCuts(String name,boolean onUsb) {
+        if(cuts.isEmpty()) return;
+        for(IncidentRequest event:cuts) event.closed(name,onUsb);
+        cuts.clear();
+        ArchiveService.kick(app);
+    }
+
     void requestCut() {
         if (cutRequested) return;
         cutRequested = true;
@@ -407,6 +423,8 @@ public final class SegmentEncoder {
         timing.waits=writer.waits;
     }
 
+    static final java.util.concurrent.atomic.AtomicLong completedSegments=new java.util.concurrent.atomic.AtomicLong();
+
     private void finishFile() throws Exception {
         if (clip == null && usb == null) return;
         if (lastLocalUs < 0) {
@@ -416,6 +434,7 @@ public final class SegmentEncoder {
         try {
             if (usb!=null) {
                 drainUsb();
+                completeCuts(usb.closedName,!usb.savedLocally);
                 videoBytes=usb.bytes;
                 videoFrames=usb.frames;
                 reportVideo(usb.durationUs,!usb.savedLocally);
@@ -428,9 +447,11 @@ public final class SegmentEncoder {
                 muxer.release();
                 muxer = null;
                 finished=store.finish(clip,!sampleMode);
+                completeCuts(finished.getName(),false);
                 clip = null;
                 reportVideo(lastLocalUs+framePeriodUs,false);
             }
+            completedSegments.incrementAndGet();
             timing=new CaptureTiming();
             lastLocalUs = -1;
         } catch (Exception failure) {
@@ -459,6 +480,7 @@ public final class SegmentEncoder {
     }
 
     private void discardFile() {
+        completeCuts(null,false);
         try { drainUsb(); } catch (IOException e) { Log.w("CamRecorder","USB writer",e); }
         if (muxer != null) {
             try { muxer.release(); } catch (RuntimeException ignored) { }

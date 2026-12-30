@@ -24,6 +24,9 @@ final class SpeedReading {
         speed=next;
         count++;
     }
+    synchronized boolean stationary(long now) {
+        return speed==0 && kmh(now)==0;
+    }
     synchronized int kmh(long now) {
         return measured>=0 && now>=measured && now-measured<STALE_MS ? (int)Math.round(speed) : -1;
     }

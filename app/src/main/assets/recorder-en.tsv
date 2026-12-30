@@ -33,7 +33,7 @@ H9 · Штатные камеры	H9 · Factory cameras
 Выбранная флешка отключена. Подключите её или выберите папку USB.	The selected USB drive is disconnected. Reconnect it or select another USB folder.
 Отчёт сохранён и проверен\nDiagnostics/	Report saved and verified\nDiagnostics/
 Ошибка записи в выбранную папку USB · 	Could not write to the selected USB folder · 
-Нет подключённых съёмных томов для записи. Проверьте подключение или нажмите «Сохранить как…».	No removable drive available for writing. Check the connection or use “Save as…”.
+Нет подключённых съёмных томов для записи. Подключите флешку или выберите «TXT в ГУ».	No removable drive available for writing. Connect a USB drive or choose “TXT to head unit”.
 Выберите накопитель	Select a drive
 Отмена	Cancel
  · подключён, сохранить отчёт не удалось.	 · Connected, but the report could not be saved.
@@ -42,15 +42,12 @@ H9 · Штатные камеры	H9 · Factory cameras
 \nВыберите папку USB для доступа на запись или сохраните TXT в память ГУ.	\nSelect a writable USB folder or save the TXT report to the head unit.
 Загрузки недоступны · 	Downloads unavailable · 
 Копия сохранена в закрытой папке приложения.\n	Copy saved in the app’s private folder.\n
-\nДля передачи используйте «Копировать» или «Сохранить как…».	\nUse “Copy” or “Save as…” to share it.
+\nДля передачи используйте «Копировать».	\nUse “Copy” to share it.
 Ошибка записи в память ГУ · 	Could not write to head unit storage · 
 Содержимое файла повреждено	File contents are corrupt
 Не удалось завершить сохранение отчёта	Could not finalize the report
 Содержимое отчёта повреждено	Report contents are corrupt
-Выбор файла недоступен. Используйте «TXT на USB» или «TXT в ГУ».	The system file picker is unavailable. Use “TXT to USB” or “TXT to head unit”.
 Папка недоступна	Folder unavailable
-Отчёт сохранён в выбранной папке	Report saved to the selected folder
-Ошибка экспорта. 	Export failed. 
 недоступно	unavailable
 Штатная служба не подтверждена	Factory service could not be verified
 Неизвестный интерфейс GWM	Unknown GWM interface
@@ -150,6 +147,11 @@ QCarCam · входы	QCarCam · Inputs
 Источник видео	Video source
 Закрыть	Close
 Автозапись · GWM Adapter	Auto recording · GWM Adapter
+Включить автозапись	Enable auto recording
+Автозапись включена. Запись будет начинаться при каждом включении зажигания, даже после перезагрузки ГУ.	Auto recording enabled. Recording will start with the ignition on every trip, even after the head unit restarts.
+Отключить автозапись?	Disable auto recording?
+Если запись идёт, текущий ролик сохранится. В следующих поездках запись не начнётся, пока вы снова не включите автозапись.	If recording is in progress, the current clip will be saved. Recording will stay off on future trips until you enable it again.
+Отключить	Disable
 Отключить автозапись	Disable auto recording
 Остановить	Stop recording
 Разрешить камеру	Allow camera access
@@ -170,7 +172,6 @@ QCarCam · входы	QCarCam · Inputs
 MP4 в ГУ · 10 с	MP4 to head unit · 10 s
 TXT на USB	TXT to USB
 TXT в ГУ	TXT to head unit
-Сохранить как…	Save as…
 Копировать	Copy
 нет доступных источников	no video sources available
 нет связи с записью	recorder disconnected
@@ -181,8 +182,6 @@ TXT в ГУ	TXT to head unit
 Выбрать папку USB	Select USB folder
  · папки созданы, доступ сохранён	 · Folders created and access saved
 Доступ к флешке	USB drive access
-Автозапись по зажиганию · GWM Adapter	Ignition-based recording · GWM Adapter
-Камеры H9 · запуск при включении зажигания, включая P. При выключении ролик сохраняется. Ожидание возобновляется после загрузки ГУ.	H9 cameras start with the ignition, including in Park. The current clip is saved when the ignition is switched off. Monitoring resumes after the head unit starts.
 Хранить на USB, дней	USB retention, days
 Писать в память ГУ без доступной флешки	Record to head unit if USB is unavailable
 Архив в памяти ГУ, ГиБ	Head unit archive limit, GiB
@@ -190,11 +189,10 @@ TXT в ГУ	TXT to head unit
 Дата и время на видео	Date and time on video
 Коррекция «рыбьего глаза» для 4 камер	Fisheye correction for four cameras
 H.265, если доступен	H.265 when available
-Запуск штатных камер H9 после загрузки ГУ	Start H9 cameras when the head unit boots
 Битрейт, Мбит/с	Bitrate, Mbps
 Частота, до кадров/с	Frame rate limit, fps
-При отключении USB кадры остаются в оперативной памяти до 10 с. Затем запись приостанавливается до подключения флешки. Если включён резерв, запись продолжится в ГУ. «Остановить» отменяет ожидание.\n«Происшествие» копирует вчерашние и сегодняшние ролики до нажатия. Копии хранятся до ручного удаления.	If USB disconnects, frames are buffered in RAM for up to 10 seconds. Recording then pauses until a drive is connected. If fallback is enabled, recording continues on the head unit. Stop cancels the wait.\n“Incident” copies yesterday’s and today’s clips up to the time you press it. Copies are kept until deleted manually.
-\nДлина ролика и параметры видео применятся при следующем запуске записи. Режим запуска можно изменить после остановки.	\nClip length and video settings apply the next time recording starts. Stop recording to change the startup mode.
+При отключении USB кадры остаются в оперативной памяти до 30 с. Затем запись приостанавливается до подключения флешки. Если включён резерв, запись продолжится в ГУ.\n«Происшествие» сохраняет текущий ролик первым. Выберите период до нажатия или подождите 10 секунд, чтобы сохранить последние 30 минут. Без флешки доступные ролики сохраняются в ГУ. Копии удаляются только в разделе «Происшествия».	If USB disconnects, frames are buffered in RAM for up to 30 seconds. Recording then pauses until a drive is connected. If fallback is enabled, recording continues on the head unit.\n“Incident” saves the current clip first. Choose a period before the tap or wait 10 seconds to save the last 30 minutes. Without USB, available clips are saved on the head unit. Delete copies separately under Incidents.
+\nДлина ролика и параметры видео применятся при следующем запуске записи.	\nClip length and video settings apply the next time recording starts.
 Сменить папку USB	Change USB folder
 Настройки записи	Recording settings
 Применить	Apply
@@ -202,9 +200,6 @@ H.265, если доступен	H.265 when available
 Защищён  ·  	Protected  ·  
 %.1f МБ	%.1f MiB
 Завершённых роликов пока нет.	No finalized clips yet.
-На ГУ отсутствует системный выбор файла	The system file picker is unavailable
-Копия сохранена	Copy saved
-Ошибка экспорта: 	Export failed: 
 запись и чтение проверены	read and write verified
 папка недоступна	folder unavailable
 ошибка чтения	read error
@@ -312,7 +307,8 @@ Android изменил имя на USB · 	Android changed the name on USB ·
 Недоступен каталог 	Directory unavailable 
 Происшествие · ждём завершения ролика	Incident · Waiting for the clip to finalize
 Не удалось завершить запрос	Could not complete the incident request
-Происшествие · записей за два дня нет	Incident · No recordings for the two-day window
+Происшествие · нет записей за выбранный период	Incident · No recordings in the selected period
+Происшествие · ролик сохранён	Incident · Clip saved
  · файлов 	 · Files 
 Ожидание USB · в ГУ 	Waiting for USB · In head unit storage 
 USB · не удалось удалить старый ролик	USB · Could not delete an old clip
@@ -365,7 +361,6 @@ mount.mkdirs недоступен	mount.mkdirs unavailable
 Профили не указаны · лимиты Android 9 · проверка при запуске	No profiles reported · Android 9 defaults · tested at startup
 Режимы битрейта	Bitrate modes
 Масштаб записи, %	Recording scale, %
-ГУ · пробный	Head unit · test
 Оригинал в ГУ будет удалён после проверки копии на USB.	The original on the head unit will be deleted after verifying the USB copy.
 Перенести на USB	Move to USB
 Ролик перенесён на USB	Video moved to USB
@@ -441,3 +436,38 @@ USB восстановлен	USB reconnected
 Координаты GPS на видео	GPS coordinates in video
 Нет доступа к точному местоположению. Вместо координат будут прочерки.	Precise location unavailable. Dashes will replace coordinates.
 Скорость автомобиля на видео	Vehicle speed in video
+Ожидание USB для сохранения происшествия	Waiting for USB to save the incident
+Ошибка сохранения происшествия · 	Could not save incident · 
+Длительность	Duration
+ВИДЕОКОДЕРЫ	VIDEO ENCODERS
+Предпочтение · 	Preference · 
+ · до 	 · up to 
+Ширина	Width
+высота	height
+Массовый перенос	Batch transfer
+ · свободно 	 · free 
+Происшествие сохранено	Incident saved
+ГУ	HU
+кадров	frames
+кадр/с	fps
+попыток переноса	transfer attempts
+бит/с	bit/s
+Завершено	Completed
+Остановлено	Stopped
+перенесено	moved
+осталось	remaining
+ошибок	errors
+скопировано	copied
+уже на USB	already on USB
+копирование отложено	backup paused
+Проверка архива ГУ	Checking head unit archive
+Ожидание подключения исходной флешки	Waiting for the original USB drive
+Открытие USB	Opening USB
+Подсчёт роликов	Counting clips
+Завершение копирования	Finishing copy
+Перенос остановлен	Transfer stopped
+Происшествия ГУ → USB	Incidents HU → USB
+Буфер USB	USB buffer
+Отключений USB при записи	USB recording interruptions
+восстановлено кадров	frames restored
+потеряно кадров	frames lost

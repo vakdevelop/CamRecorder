@@ -24,6 +24,12 @@ public class RecorderApp extends Application {
     private static final String LAST_ERROR="failure.txt";
     @Override public void onCreate() {
         super.onCreate();
+        BootReceiver.migrateStartup(this);
+        VideoArchive.duration=ClipStore::mediaDuration;
+        VideoArchive.linkedFile=file->{
+            try { return android.system.Os.stat(file.getPath()).st_nlink>1; }
+            catch(android.system.ErrnoException ignored) { return true; }
+        };
         UiLanguage.initialize(this);
         IntentFilter media=new IntentFilter();
         media.addDataScheme("file");
@@ -36,6 +42,7 @@ public class RecorderApp extends Application {
             @Override public void onReceive(Context context,Intent intent) {
                 String action=intent.getAction();
                 if (action==null || intent.getData()==null) return;
+                if(!Intent.ACTION_MEDIA_MOUNTED.equals(action)) ArchiveService.invalidateBackup();
                 remember(context,"volumeEvents",action.replace("android.intent.action.","")+
                         " · "+intent.getData().getLastPathSegment(),10);
             }

@@ -81,7 +81,7 @@ interface ArchiveDirectory {
     }
 
     final class DirectEntry implements Entry {
-        private final File file;
+        final File file;
 
         DirectEntry(File file) { this.file = file; }
         @Override public String name() { return file.getName(); }

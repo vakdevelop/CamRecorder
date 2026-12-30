@@ -200,12 +200,81 @@ public final class VideoArchiveTest {
                 !new File(samples,two.getName()).exists(),"remount before delete");
     }
 
+    private static void selection(Path root) throws Exception {
+        File base=Files.createDirectory(root.resolve("selection")).toFile();
+        File hu=new File(base,"clips"), usb=new File(base,"Records"), samples=new File(base,"samples");
+        check(hu.mkdir() && usb.mkdir(),"fixture");
+        File keep=clip(hu,"20261214_100000"), selected=clip(hu,"20261214_100500");
+        ManualTransfer.Volume disk=new ManualTransfer.Volume() {
+            public File open(){return usb;}
+            public boolean present(){return true;}
+            public void pause(long ms){}
+        };
+        String folder="14.12.2026_10-05-00";
+        check(selected.setLastModified(1700000000000L),"set source modification time");
+        long modified=selected.lastModified();
+        VideoArchive archive=new VideoArchive(hu,usb,7,NOW,s->{});
+        archive.saveSelected(new ArchiveDirectory.DirectEntry(selected),true);
+        ManualTransfer move=new ManualTransfer(false,null).restrictTo(Collections.singletonMap(selected,
+                new long[]{selected.length(),selected.lastModified()}));
+        move.run(hu,samples,disk);
+        File moved=new File(usb,selected.getName());
+        check(move.done==1 && keep.isFile() && !selected.exists() && moved.exists(),"only selected clip moved");
+        archive.saveSelected(new ArchiveDirectory.DirectEntry(moved),false);
+        check(IncidentArchive.scan(VideoArchive.incidents(hu),"hu").size()==1 &&
+                IncidentArchive.scan(usb,"usb").size()==1 && moved.exists(),"both incident copies retained");
+        File huCopy=new File(new File(VideoArchive.incidents(hu),folder),selected.getName());
+        File usbCopy=new File(new File(usb,"Incidents/"+folder),selected.getName());
+        check(huCopy.isFile() && usbCopy.isFile(),"manual incident uses recording start on both drives");
+        check(huCopy.lastModified()==modified && moved.lastModified()==modified &&
+                usbCopy.lastModified()==modified,"preserve original modification time");
+        File other=Files.write(new File(usb,"CamRecorder_13.12.2026_23-59-59-2.mp4").toPath(),PAYLOAD).toFile();
+        archive.saveSelected(new ArchiveDirectory.DirectEntry(other),false);
+        check(new File(usb,"Incidents/13.12.2026_23-59-59/"+other.getName()).isFile(),
+                "each selected clip keeps its own date across midnight");
+        ManualTransfer stale=new ManualTransfer(true,null).restrictTo(Collections.singletonMap(moved,
+                new long[]{moved.length()+1,moved.lastModified()}));
+        try { stale.run(hu,samples,disk); throw new AssertionError("changed selection"); }
+        catch(IOException expected){ check(moved.exists(),"changed clip kept"); }
+    }
+
+    private static void deleteDuringMove(Path root) throws Exception {
+        File local=Files.createDirectory(root.resolve("cancelLocal")).toFile();
+        File usb=Files.createDirectory(root.resolve("cancelUsb")).toFile();
+        File samples=Files.createDirectory(root.resolve("cancelSamples")).toFile();
+        File keep=clip(local,"20261214_090000");
+        for(boolean verifying:new boolean[]{false,true}) {
+            File file=clip(local,"20261214_100000");
+            boolean[] stop={false};
+            VideoArchive archive=new VideoArchive(local,usb,7,NOW,s->{}).yieldToManual(()->stop[0]);
+            try {
+                archive.moveOne(file,(d,t,bytes,expected)->{
+                    if(bytes>(verifying?PAYLOAD.length:0)) stop[0]=true;
+                },()->true);
+                throw new AssertionError("movement did not yield");
+            } catch(VideoArchive.TransferStopped expected) {}
+            check(file.exists() && usb.list().length==0,"no partial or published copy after cancellation");
+            check(VideoArchive.clearLocal(local,samples,Collections.singletonList(file))==1 &&
+                    !file.exists() && keep.exists(),"delete only confirmed source after cleanup");
+        }
+        File temp=new File(usb,"."+keep.getName()+".copying");
+        try {
+            new VideoArchive(local,usb,7,NOW,s->{}).yieldToManual(temp::exists).run();
+            throw new AssertionError("background copy did not yield");
+        } catch(VideoArchive.TransferStopped expected) {}
+        check(keep.exists() && usb.list().length==0,"automatic transfer cleans up");
+        archive(local,usb,7);
+        check(!keep.exists() && new File(usb,keep.getName()).isFile(),"remaining transfer can resume");
+    }
+
     public static void main(String[] args) throws Exception {
         new Random(24).nextBytes(PAYLOAD);
         Path root = Files.createTempDirectory("h9-test-");
+        deleteDuringMove(root);
         selectedTransfer(root);
         batch(root);
         manual(root);
+        selection(root);
         File clipsDir=Files.createDirectory(root.resolve("clearLocal")).toFile();
         File samplesDir=Files.createDirectory(root.resolve("clearSamples")).toFile();
         File external=clip(root.toFile(),"20261214_080000");

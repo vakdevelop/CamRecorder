@@ -45,7 +45,10 @@ final class HardwareDiagnostics {
                 String report=signals.isEmpty() ? out.toString() :
                     "Доступ ГУ 0.4 · "+time(System.currentTimeMillis())+"\n"+signals+"\n\n"+out;
                 thread.quitSafely();
-                ui.post(() -> callback.accept(report));
+                // Older saved measurements can contain Russian units even after switching languages.
+                String localized=UiLanguage.english()?UiLanguage.show(report)
+                        .replaceAll("(?<=\\d) с(?=\\s|$)", " s"):report;
+                ui.post(() -> callback.accept(localized));
             };
             try {
                 ((RecorderApp)app).inspect(worker,finish);
@@ -117,6 +120,8 @@ final class HardwareDiagnostics {
            .append("\nИсточник — ").append(source).append("\nСостояние — ").append(status.split("\n",2)[0]);
         screens(app,window,out);
         if (!((RecorderApp)app.getApplicationContext()).accessProbe()) {
+            AppUpdates.describe(app,out);
+            out.append(DvrStatus.describe(app));
             boolean en=UiLanguage.english();
             Boolean applied=((RecorderApp)app).activeWarp;
             out.append(en?"\n\nFISHEYE CORRECTION":"\n\nКОРРЕКЦИЯ РЫБЬЕГО ГЛАЗА")
@@ -178,6 +183,11 @@ final class HardwareDiagnostics {
         } catch (Exception e) { out.append("\nCamera2 — ").append(error(e)); }
 
         RecorderApp.appendEvents(out,prefs,"volumeEvents","СОБЫТИЯ НАКОПИТЕЛЕЙ ANDROID");
+        out.append("\n\nБуфер USB · ").append(UsbFrameWriter.GRACE_MS/1000).append(" с")
+                .append(" · ").append(UsbFrameWriter.MAX_BYTES/(1024*1024)).append(" МиБ")
+                .append("\nОтключений USB при записи · ").append(prefs.getLong("usbInterruptions",0))
+                .append(" · восстановлено кадров ").append(prefs.getLong("usbRestoredFrames",0))
+                .append(" · потеряно кадров ").append(prefs.getLong("usbLostFrames",0));
         RecorderApp.appendEvents(out,prefs,"usbRecovery","ВОССТАНОВЛЕНИЕ ЗАПИСИ USB");
         out.append("\n\nНАКОПИТЕЛИ\n");
         try { out.append(RecorderStorage.describe(app)); }
@@ -192,6 +202,9 @@ final class HardwareDiagnostics {
             .append("\nХранение на USB · ").append(prefs.getInt("days",VideoArchive.DEFAULT_DAYS)).append(" дн.")
             .append("\nМассовый перенос · ").append(prefs.getString("lastBatch","ещё не запускался"))
             .append("\nПеренос · ").append(prefs.getString("lastArchive","ещё не запускался"))
+            .append(UiLanguage.english()?"\nCopy incidents to USB · ":"\nКопировать происшествия на USB · ")
+            .append(prefs.getBoolean(ArchiveService.BACKUP_KEY,true)?(UiLanguage.english()?"on":"вкл."):(UiLanguage.english()?"off":"выкл."))
+            .append("\n").append(prefs.getString("lastIncidentBackup",UiLanguage.english()?"No incident backups yet":"Копирования происшествий ещё не было"))
             .append("\nПоследнее событие · ").append(prefs.getString("lastIncident","нет"));
 
         peripherals(app,out);

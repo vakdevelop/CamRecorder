@@ -23,7 +23,18 @@ public final class UsbFrameWriterTest {
         final List<Integer> samples=new ArrayList<>();
         volatile boolean available;
         long origin;
-        int opens;
+        int opens,restored,lost,episodes;
+        @Override public long fragmentStartUs() {
+            if(samples.size()==8) written.countDown();
+            return -1;
+        }
+        long elapsed;
+        @Override public void recoveryEnded(long ms,int saved,int discarded) {
+            elapsed=ms;
+            restored=saved;
+            lost=discarded;
+            episodes++;
+        }
         @Override public boolean recoverable() { return true; }
         @Override public void reopen(long timeUs) throws IOException {
             if (!available) {
@@ -39,7 +50,7 @@ public final class UsbFrameWriterTest {
             if (samples.isEmpty()) check(flags==1 && pts==0);
             check(pts==index*50_000L-origin);
             samples.add(index);
-            if (index==7) written.countDown();
+
         }
     }
 
@@ -71,6 +82,7 @@ public final class UsbFrameWriterTest {
         writer.finish();
         check(!writer.buffering() && drive.opens==1 && drive.origin==250_000);
         check(drive.samples.size()==163);
+        check(drive.episodes==1 && drive.restored==160 && drive.lost==0);
         for (int i=5;i<168;i++) check(drive.samples.get(i-5)==i);
     }
 
@@ -81,14 +93,88 @@ public final class UsbFrameWriterTest {
         waitFor(drive.written);
         writer.disconnected();
         waitFor(drive.missing);
-        Thread.sleep(750);
-        try { send(writer,8,9); throw new AssertionError(); }
-        catch (UsbFrameWriter.Offline expected) { check(drive.opens==0); }
+        send(writer,8,28);
+        long until=System.nanoTime()+TimeUnit.SECONDS.toNanos(3);
+        try {
+            while(System.nanoTime()<until) { writer.check(); Thread.sleep(10); }
+            throw new AssertionError("timeout not propagated");
+        } catch (UsbFrameWriter.Offline expected) { check(drive.opens==0); }
         try { writer.finish(); throw new AssertionError(); }
-        catch (IOException expected) { check(drive.opens==0); }
+        catch (UsbFrameWriter.Offline expected) { check(drive.opens==0); }
+        check(drive.episodes==1 && drive.restored==0 && drive.lost==20);
+    }
+
+    private static void testFallback(boolean stopEarly,boolean realTime) throws Exception {
+        CountDownLatch switched=new CountDownLatch(1);
+        int grace=realTime?UsbFrameWriter.GRACE_MS:800;
+        Drive drive=new Drive() {
+            @Override public void fallback(long firstUs) throws IOException {
+                available=true;
+                reopen(firstUs);
+                switched.countDown();
+            }
+            // Two GOPs may share a single uncommitted MP4 fragment.
+            @Override public long fragmentStartUs() { super.fragmentStartUs(); return 0; }
+        };
+        UsbFrameWriter writer=new UsbFrameWriter(drive,grace);
+        send(writer,0,8);
+        waitFor(drive.written);
+        writer.disconnected();
+        waitFor(drive.missing);
+        writer.disconnected(); // EJECT and BAD_REMOVAL must share one timer.
+        send(writer,8,608);
+        check(switched.getCount()==1 && writer.buffering());
+        if (!stopEarly) {
+            check(switched.await(grace+2000L,TimeUnit.MILLISECONDS));
+            send(writer,608,612);
+        }
+        writer.finish();
+        check(drive.episodes==1 && drive.lost==0 && drive.restored==600);
+        check(stopEarly || drive.elapsed>=grace);
+        check(drive.origin==0 && drive.samples.size()==(stopEarly?608:612));
+        for(int i=0;i<drive.samples.size();i++) check(drive.samples.get(i)==i);
+    }
+
+    private static void testPressure() throws Exception {
+        Drive drive=new Drive() {
+            @Override public void fallback(long firstUs) throws IOException {
+                available=true;
+                reopen(firstUs);
+            }
+        };
+        UsbFrameWriter writer=new UsbFrameWriter(drive);
+        send(writer,0,8);
+        waitFor(drive.written);
+        writer.disconnected();
+        waitFor(drive.missing);
+        send(writer,8,UsbFrameWriter.MAX_FRAMES+12);
+        writer.finish();
+        check(drive.episodes==1 && drive.lost==0 && drive.opens==1);
+        check(drive.samples.size()==UsbFrameWriter.MAX_FRAMES+7);
+    }
+
+    private static void testCapacity() throws Exception {
+        Drive drive=new Drive();
+        UsbFrameWriter writer=new UsbFrameWriter(drive);
+        send(writer,0,8);
+        waitFor(drive.written);
+        writer.disconnected();
+        waitFor(drive.missing);
+        ByteBuffer sample=ByteBuffer.allocate(40000);
+        for(int i=8;i<758;i++)
+            writer.submit(sample.putInt(0,i),0,40000,i*50000L,i%5==0?1:0);
+        check(writer.peakBytes>=30000000 && writer.waits==0);
+        drive.available=true;
+        writer.finish();
+        check(drive.restored==750 && drive.lost==0 && drive.samples.size()==753);
     }
 
     public static void main(String[] args) throws Exception {
+        check(UsbFrameWriter.GRACE_MS==30000);
+        testFallback(false,args.length>0);
+        testFallback(true,false);
+        testCapacity();
+        testPressure();
         testReconnect(false);
         testReconnect(true);
         testTimeout();

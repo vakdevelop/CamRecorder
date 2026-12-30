@@ -22,6 +22,8 @@ final class GwmSpeed implements ServiceConnection {
 
     GwmSpeed(Context context) { app=context.getApplicationContext(); }
     void start() { main.post(reconnect); }
+    boolean active() { return !closed; }
+    boolean stationary() { return reading.stationary(SystemClock.elapsedRealtime()); }
     int kmh() { return reading.kmh(SystemClock.elapsedRealtime()); }
     void close() {
         closed=true;

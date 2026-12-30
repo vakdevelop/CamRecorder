@@ -1,10 +1,10 @@
 {
-  "versionName": "1.3.0",
-  "versionCode": 34,
-  "apkUrl": "https://github.com/vakdevelop/CamRecorder/releases/download/v1.3.0/CamRecorder-1.3.0.apk",
-  "sha256": "8f04566861ebbb24cf44ecd1659a52a2761c7e944a4e51e72ea9a7161128fad7",
+  "versionName": "1.4.0",
+  "versionCode": 35,
+  "apkUrl": "https://github.com/vakdevelop/CamRecorder/releases/download/v1.4.0/CamRecorder-1.4.0.apk",
+  "sha256": "09d65f700fa411e9ef6cc5d49026c4d1b3bdb16a4469a9a7a70a19fe6e5ab0aa",
   "changelog": {
-    "en": "Videos can now show GPS coordinates and vehicle speed from GWM Adapter. Both are enabled by default and can be turned off separately. Improved fisheye correction for all four cameras. Diagnostics show the status of all three features.",
-    "ru": "На видео добавлены координаты GPS и скорость автомобиля от GWM Adapter. Обе подписи включены по умолчанию и отключаются отдельно. Обновлена коррекция «рыбьего глаза» для четырёх камер. Состояние всех трёх функций видно в диагностике."
+    "en": "New archive with HU and USB tabs, protected incidents and a player with seeking and playback up to 4×. If USB disconnects, the recorder buffers up to 30 seconds of video and tries to resume the original MP4. Improved automatic recording and update checks.",
+    "ru": "Новый архив с вкладками ГУ и USB, защищённые происшествия и проигрыватель с перемоткой и ускорением до 4×. При кратком отключении флешки регистратор хранит видео в памяти до 30 секунд и пытается продолжить исходный MP4. Обновлены автозапись и проверка обновлений."
   }
 }

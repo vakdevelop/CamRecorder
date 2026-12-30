@@ -33,6 +33,8 @@ final class FragmentedMp4 {
         this.sync=sync;
     }
 
+    long fragmentStartUs() { return count==0 ? -1 : pts[0]; }
+
     void sample(ByteBuffer input,long timeUs,boolean key) throws IOException {
         if (key && count>0 && (sequence==0 || timeUs-pts[0]>=1_500_000L)) flush(timeUs);
         if (count==0 && !key) throw new Mp4Video.InvalidSample("keyframe");
